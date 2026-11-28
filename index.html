@@ -38,10 +38,14 @@ html[data-skin="sweets"] .panel p{color:#754d78}
 html[data-skin="japan"] .panel{background:linear-gradient(145deg,#292016f5,#0c0906f7);border-color:#d7b45a}
 html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
 
+#musicToggle{position:absolute;z-index:12;top:max(10px,env(safe-area-inset-top));right:10px;border:1px solid #8eeaff99;border-radius:999px;padding:8px 11px;background:#101b39e8;color:#e8faff;font-size:11px;font-weight:900;box-shadow:0 0 16px #63dfff33}
+#musicToggle:active{transform:scale(.96)}
 </style>
 </head>
 <body><div id="game">
 <canvas id="cv"></canvas>
+<button id="musicToggle" type="button" aria-label="Toggle background music">♫ BGM ON</button>
+<audio id="bgm" src="cosmic_ripple_dopamine_rush.mp3" loop preload="auto"></audio>
 <div id="gameHud" style="display:none">
  <div class="hud"><div><div class="stage" id="stage">STAGE 1</div><div class="goal" id="goal"></div></div><div style="display:flex;gap:6px;align-items:flex-start"><div class="moves" id="moves">2<small>MOVES</small></div><button id="hintBtn" class="hudAction">💡 ヒント（広告）</button><button id="retry" aria-label="ステージをやり直す">↺</button></div></div>
  <div id="status"></div><div id="score">COSMIC SCORE　0</div><div id="chain"></div>
@@ -62,6 +66,13 @@ html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
 'use strict';
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=450,H=800,TAU=Math.PI*2,$=id=>document.getElementById(id);
 cv.width=W;cv.height=H;
+const bgm=$('bgm'),musicToggle=$('musicToggle');
+let musicEnabled=localStorage.getItem('cosmicRippleMusic')!=='off';
+bgm.volume=0.38;
+function updateMusicButton(){musicToggle.textContent=musicEnabled?'♫ BGM ON':'♫ BGM OFF';musicToggle.setAttribute('aria-pressed',String(musicEnabled));}
+function startBgm(){if(!musicEnabled)return;const p=bgm.play();if(p&&p.catch)p.catch(()=>{});}
+musicToggle.addEventListener('click',()=>{musicEnabled=!musicEnabled;localStorage.setItem('cosmicRippleMusic',musicEnabled?'on':'off');if(musicEnabled)startBgm();else bgm.pause();updateMusicButton();});
+updateMusicButton();
 const SAVE_KEY='cosmicRippleProgress_v4';
 let saved={unlocked:1,stars:{},skins:['cosmic'],skin:'cosmic',revives:{}};
 try{const raw=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(raw&&typeof raw==='object'){saved.unlocked=Math.max(1,Math.min(100,Number(raw.unlocked)||1));saved.stars=raw.stars&&typeof raw.stars==='object'?raw.stars:{};saved.skins=Array.isArray(raw.skins)?raw.skins:['cosmic'];if(!saved.skins.includes('cosmic'))saved.skins.unshift('cosmic');saved.skin=['cosmic','neon','sweets','japan','eventSkin_spring','eventSkin_summer','eventSkin_autumn','eventSkin_winter'].includes(raw.skin)?raw.skin:'cosmic';saved.revives=raw.revives&&typeof raw.revives==='object'?raw.revives:{}}}catch(e){}
@@ -296,7 +307,7 @@ function exportEditorJSON(){
 async function copyEditorJSON(){const str=exportEditorJSON();try{await navigator.clipboard.writeText(str);$('editorStatus').textContent='JSONをクリップボードにコピーしました'}catch(e){const ta=document.createElement('textarea');ta.value=str;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('editorStatus').textContent='JSONをコピーしました'}}
 function testEditorStage(){exportEditorJSON();testingEditor=true;eventMode=false;stageNo=999;editorReturn=true;startStage()}
 
-$('playBtn').onclick=showSelect; $('langBtn').onclick=()=>{const langs=['en','ja','es','pt','ko','zh'];setGameLanguage(langs[(langs.indexOf(gameLang)+1)%langs.length]);};
+$('playBtn').onclick=()=>{startBgm();showSelect()}; $('langBtn').onclick=()=>{const langs=['en','ja','es','pt','ko','zh'];setGameLanguage(langs[(langs.indexOf(gameLang)+1)%langs.length]);};
  $('eventBanner').onclick=openEvent;$('eventBack').onclick=showTitle;$('eventPlay').onclick=launchEvent;
  document.querySelectorAll('.seasonPick').forEach(b=>b.onclick=()=>setSeason(b.dataset.season));
  document.querySelectorAll('#editorTools button').forEach(b=>b.onclick=()=>{editorTool=b.dataset.tool;renderEditor()});
