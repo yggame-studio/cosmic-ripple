@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#050817">
+<title>COSMIC RIPPLE</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030611;color:#fff;font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;touch-action:none}
+body{display:grid;place-items:center}#game{position:relative;width:min(100vw,56.25vh);height:min(100dvh,177.78vw);overflow:hidden;background:#050817;isolation:isolate}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;z-index:3;top:max(9px,env(safe-area-inset-top));left:0;right:0;padding:0 12px;display:grid;grid-template-columns:1fr auto;gap:8px;pointer-events:none;text-shadow:0 2px 12px #000}
+.stage{font-size:clamp(22px,5.8vw,30px);font-weight:1000;letter-spacing:1px;color:#a5efff;line-height:1.05}.goal{font-size:clamp(11px,3vw,14px);font-weight:900;margin-top:5px;color:#fff}.moves{font-size:clamp(18px,4.8vw,24px);font-weight:1000;color:#ffe39a;text-align:right;white-space:nowrap}.moves small{display:block;font-size:9px;letter-spacing:2px;color:#b9c8ee}
+#retry{pointer-events:auto;border:1px solid #a9c9ff66;border-radius:50%;width:35px;height:35px;background:#111b3bdc;color:#fff;font-size:20px;margin-top:5px}
+#status{position:absolute;z-index:3;top:100px;left:0;right:0;text-align:center;font-size:10px;letter-spacing:3px;color:#b8d9ff;text-shadow:0 0 12px #7abfff;pointer-events:none;min-height:14px}
+#score{position:absolute;z-index:3;top:118px;left:13px;font-size:10px;color:#b9c8ee;letter-spacing:1px;text-shadow:0 2px 10px #000;pointer-events:none}
+#chain{position:absolute;z-index:4;top:43%;left:0;right:0;text-align:center;font-size:clamp(34px,10vw,58px);font-weight:1000;font-style:italic;color:#fff;text-shadow:0 0 12px #fff,0 0 32px #8a75ff;opacity:0;pointer-events:none}
+#chain.pop{animation:pop .9s ease-out both}@keyframes pop{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.2)}65%{opacity:1}100%{opacity:0;transform:scale(1.35) translateY(-25px)}}
+#guide{position:absolute;z-index:3;bottom:max(9px,env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:center;gap:14px;align-items:center;padding:8px 3px;background:linear-gradient(0deg,#030817e8,#03081700);font-size:10px;font-weight:800;pointer-events:none;text-shadow:0 2px 8px #000}
+.key{display:flex;align-items:center;gap:5px;white-space:nowrap}.dot{width:10px;height:10px;border-radius:50%;display:inline-block}.blue{background:#54dfff;box-shadow:0 0 10px #54dfff}.orange{background:#ff9b43;box-shadow:0 0 10px #ff9b43}
+#overlay{position:absolute;z-index:9;inset:0;display:grid;place-items:center;background:#02040ddd;backdrop-filter:blur(9px);opacity:0;pointer-events:none;transition:opacity .2s}#overlay.active{opacity:1;pointer-events:auto}
+.panel{width:88%;max-height:90%;overflow:auto;padding:23px 17px;border:1px solid #a28cff88;border-radius:22px;text-align:center;background:linear-gradient(145deg,#171a3bf5,#080d20f7);box-shadow:0 0 55px #745bff30}
+.panel h1{font-size:clamp(31px,9vw,45px);line-height:.98;letter-spacing:2px;margin:0 0 12px;color:#f2efff;text-shadow:0 0 18px #947aff}.panel p{font-size:12px;line-height:1.8;color:#c2cbed;margin:10px 0 18px}.panel .score{font-size:32px;font-weight:1000;color:#ffe6a6}
+button.play{border:0;border-radius:999px;padding:12px 27px;color:#080b1d;font-weight:950;letter-spacing:1px;font-size:14px;background:linear-gradient(90deg,#74eaff,#b89bff,#ff9bc8);box-shadow:0 5px 24px #8b7aff66}
+button.secondary{border:1px solid #91baff88;border-radius:999px;padding:9px 20px;background:#101b39;color:#dceaff;font-weight:800;margin:7px 4px}
+#selectPanel,#gamePanel,#clearPanel,#failPanel,#skinPanel,#adPanel,#eventPanel,#editorPanel{display:none}#overlay.select #titlePanel,#overlay.game #titlePanel,#overlay.clear #titlePanel,#overlay.fail #titlePanel,#overlay.event #titlePanel,#overlay.editor #titlePanel{display:none}
+#overlay.select #selectPanel,#overlay.game #gamePanel,#overlay.clear #clearPanel,#overlay.fail #failPanel,#overlay.skin #skinPanel,#overlay.ad #adPanel,#overlay.event #eventPanel,#overlay.editor #editorPanel{display:block}
+#overlay.game{opacity:0;pointer-events:none;background:transparent;backdrop-filter:none}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:15px 0}.skinChoice{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;margin:8px 0;border:1px solid #91baff66;border-radius:12px;background:#101b39}.skinChoice button{font-size:11px;padding:8px 10px;margin:0}
+.stageBtn{min-width:0;aspect-ratio:1;border:1px solid #8aa9d955;border-radius:11px;background:linear-gradient(145deg,#1c2b50,#10152e);color:#eef5ff;font-weight:950;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px}
+.stageBtn small{font-size:9px;color:#ffd875;letter-spacing:-1px;white-space:nowrap}.stageBtn.locked{opacity:.3;filter:grayscale(1)}.stageBtn.done{border-color:#72dfff99;box-shadow:inset 0 0 12px #62dfff20}
+.hudAction{pointer-events:auto;border:1px solid #8eeaff88;border-radius:999px;padding:7px 9px;background:#101b39dd;color:#dff8ff;font-size:10px;font-weight:900;white-space:nowrap;margin-top:5px} .stars{font-size:30px;letter-spacing:5px;color:#ffd76a;text-shadow:0 0 18px #ffc65c;margin:7px 0 12px}
+
+html[data-skin="neon"] .panel{background:linear-gradient(145deg,#18002df5,#050018f7);border-color:#39fff0}
+html[data-skin="sweets"] .panel{background:linear-gradient(145deg,#fff0f5f5,#f5dfffF7);color:#713e68;border-color:#ff9fcf}
+html[data-skin="sweets"] .panel h1{color:#a94d91;text-shadow:0 0 14px #ffc5e4}
+html[data-skin="sweets"] .panel p{color:#754d78}
+html[data-skin="japan"] .panel{background:linear-gradient(145deg,#292016f5,#0c0906f7);border-color:#d7b45a}
+html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
+
+</style>
+</head>
+<body><div id="game">
+<canvas id="cv"></canvas>
+<div id="gameHud" style="display:none">
+ <div class="hud"><div><div class="stage" id="stage">STAGE 1</div><div class="goal" id="goal"></div></div><div style="display:flex;gap:6px;align-items:flex-start"><div class="moves" id="moves">2<small>MOVES</small></div><button id="hintBtn" class="hudAction">💡 ヒント（広告）</button><button id="retry" aria-label="ステージをやり直す">↺</button></div></div>
+ <div id="status"></div><div id="score">COSMIC SCORE　0</div><div id="chain"></div>
+ <div id="guide"><span class="key"><i class="dot blue"></i>短タップ＝押し出す</span><span class="key"><i class="dot orange"></i>長押し＝引き寄せる</span></div>
+</div>
+<div id="overlay" class="active">
+ <div class="panel" id="titlePanel"><h1>COSMIC<br>RIPPLE</h1><p>MASTER THE GRAVITY<br><span style="color:#7deaff">押し出す波</span>と<span style="color:#ffad65">引き寄せる波</span>で惑星を導こう<br>全100ステージ・4つのビジュアルテーマ</p><button class="play" id="playBtn">PLAY</button><br><button class="secondary" id="skinBtn">🎨 スキン変更</button><br><button class="secondary" id="eventBanner">🌸 期間限定イベント開催中！</button><p style="font-size:10px;margin-bottom:0">PROGRESS SAVED AUTOMATICALLY</p><button class="secondary" id="langBtn">🌐 English / 日本語</button></div>
+ <div class="panel" id="eventPanel"><h1 style="font-size:28px">SEASONAL EVENT</h1><div id="eventStatus">期間限定・全15ステージ</div><div id="eventDecor" style="font-size:38px;margin:12px">🌸 🍡 🌸</div><p id="eventDescription">イベントステージを15面クリアして限定スキンを獲得しよう！</p><div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap"><button class="secondary seasonPick" data-season="spring">春</button><button class="secondary seasonPick" data-season="summer">夏</button><button class="secondary seasonPick" data-season="autumn">秋</button><button class="secondary seasonPick" data-season="winter">冬</button></div><button class="play" id="eventPlay">イベントに挑戦</button><br><button class="secondary" id="eventBack">戻る</button></div>
+ <div class="panel" id="editorPanel"><h1 style="font-size:28px">STAGE EDITOR</h1><p>盤面をタップして選択中のオブジェクトを配置／削除</p><div id="editorTools" style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center"><button class="secondary" data-tool="1">惑星 Lv1</button><button class="secondary" data-tool="2">Lv2</button><button class="secondary" data-tool="3">Lv3</button><button class="secondary" data-tool="4">Lv4</button><button class="secondary" data-tool="wall">反射壁</button><button class="secondary" data-tool="portal">ワープ</button><button class="secondary" data-tool="well">重力井戸</button><button class="secondary" data-tool="erase">削除</button></div><div style="display:flex;gap:8px;justify-content:center;align-items:center;margin:8px"><label>手数 <input id="edMoves" type="number" min="1" max="30" value="5" style="width:55px"></label><label>目標 <select id="edGoal"><option value="blackhole">ブラックホール</option><option value="2">地球</option><option value="3">木星</option><option value="4">太陽</option></select></label></div><canvas id="editorCanvas" width="450" height="500" style="width:100%;max-width:320px;height:auto;border:1px solid #8baaff;border-radius:12px;background:#070d27;touch-action:none"></canvas><p id="editorStatus">選択ツール：惑星 Lv1</p><button class="play" id="editorTest">▶ この配置をテスト</button><br><button class="secondary" id="editorCopy">JSONをコピー</button><button class="secondary" id="editorBack">戻る</button></div>
+ <div class="panel" id="skinPanel"><h1 style="font-size:29px">SKIN SELECT</h1><p>広告視聴でテーマを永続アンロック</p><div id="skinChoices"></div><button class="secondary" id="skinBack">戻る</button></div>
+ <div class="panel" id="adPanel"><h1>🎬 広告再生中...</h1><p id="adCountdown" style="font-size:22px;color:#ffe39a;font-weight:900">3</p><p>特典を準備しています</p></div>
+ <div class="panel" id="selectPanel"><h1 style="font-size:29px">STAGE SELECT</h1><p id="progressText">進行状況 0 / 100</p><div class="grid" id="stageGrid"></div><button class="secondary" id="backTitle">TITLE</button></div>
+ <div class="panel" id="clearPanel"><h1>STAGE CLEAR!!</h1><div class="stars" id="starRank">★★★</div><p id="clearText">見事な重力操作！</p><div class="score" id="clearScore">0</div><p id="clearNext"></p><button class="play" id="nextBtn">NEXT STAGE</button><br><button class="secondary" id="selectAfter">STAGE SELECT</button></div>
+ <div class="panel" id="failPanel"><h1>OUT OF<br>MOVES</h1><p>手数切れ！ このステージをやり直そう</p><div class="score" id="failScore">0</div><button class="play" id="reviveBtn">🎬 広告を見て +2手 復活！</button><br><button class="secondary" id="againBtn">RETRY STAGE</button><br><button class="secondary" id="selectFail">STAGE SELECT</button></div>
+</div></div>
+<script>
+(()=>{
+'use strict';
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=450,H=800,TAU=Math.PI*2,$=id=>document.getElementById(id);
+cv.width=W;cv.height=H;
+const SAVE_KEY='cosmicRippleProgress_v4';
+let saved={unlocked:1,stars:{},skins:['cosmic'],skin:'cosmic',revives:{}};
+try{const raw=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(raw&&typeof raw==='object'){saved.unlocked=Math.max(1,Math.min(100,Number(raw.unlocked)||1));saved.stars=raw.stars&&typeof raw.stars==='object'?raw.stars:{};saved.skins=Array.isArray(raw.skins)?raw.skins:['cosmic'];if(!saved.skins.includes('cosmic'))saved.skins.unshift('cosmic');saved.skin=['cosmic','neon','sweets','japan','eventSkin_spring','eventSkin_summer','eventSkin_autumn','eventSkin_winter'].includes(raw.skin)?raw.skin:'cosmic';saved.revives=raw.revives&&typeof raw.revives==='object'?raw.revives:{}}}catch(e){}
+function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(saved))}catch(e){}}
+let bodies=[],waves=[],particles=[],stars=[],holes=[],walls=[],portals=[],wells=[],score=0,stageNo=1,moves=2,initialMoves=2,running=false,ended=false;
+let pointer=null,preview=null,pressAt=0,last=0,clock=0,lock=0,shake=0,stageBlackholes=0,audio=null;
+const radius=[0,14,22,31,39],planetColors=['','#aeb8ca','#2d9ee9','#d7a56b','#ffd86d'];
+// Hand-authored base puzzles. From stage 11 onward, paired Suns form the guaranteed core solution;
+// introduced gimmicks are placed around the main collision lane as alternate bank/trajectory tools.
+const S=[
+null,
+{goal:'小惑星2個を合体させて地球を作ろう！',moves:2,par:1,kind:'level',lv:2,layout:[[1,174,390],[1,276,390]]},
+{goal:'4つの小惑星を集めて木星を作ろう！',moves:5,par:2,kind:'level',lv:3,layout:[[1,130,350],[1,320,350],[1,130,470],[1,320,470]]},
+{goal:'2つの地球を合体させて木星を作ろう！',moves:3,par:1,kind:'level',lv:3,layout:[[2,168,395],[2,282,395]]},
+{goal:'4つの地球から太陽を誕生させよう！',moves:5,par:2,kind:'level',lv:4,layout:[[2,125,320],[2,325,320],[2,125,500],[2,325,500]]},
+{goal:'2つの木星を合体させて太陽を作ろう！',moves:3,par:1,kind:'level',lv:4,layout:[[3,165,390],[3,285,390]]},
+{goal:'木星4個からブラックホールを誕生させよう！',moves:7,par:3,kind:'blackhole',layout:[[3,140,340],[3,310,340],[3,140,480],[3,310,480]]},
+{goal:'太陽2個を衝突させてブラックホールへ！',moves:3,par:1,kind:'blackhole',layout:[[4,166,395],[4,284,395]]},
+{goal:'小惑星8個を太陽1個に進化させよう！',moves:9,par:4,kind:'level',lv:4,layout:[[1,145,340],[1,225,340],[1,305,340],[1,145,420],[1,305,420],[1,145,500],[1,225,500],[1,305,500]]},
+{goal:'太陽2個を衝突させてブラックホールへ！',moves:9,par:4,kind:'blackhole',layout:[[4,170,375],[4,280,425]]},
+{goal:'木星4個を太陽2個にしブラックホールへ！',moves:9,par:4,kind:'blackhole',layout:[[3,145,330],[3,305,330],[3,145,490],[3,305,490]]}
+];
+const extra=[
+ // 11-17: reflective crystal walls. Core Suns are on a common, open collision lane.
+ ...Array.from({length:7},(_,i)=>({goal:`クリスタル壁を使ってブラックホールを作ろう！`,moves:4+i%2,par:2,kind:'blackhole',layout:[[4,164,365+i*5],[4,286,435-i*5]],walls:[{x:75+(i%3)*12,y:235+(i%2)*30,w:24,h:110},{x:350-(i%2)*18,y:485-(i%3)*15,w:25,h:100}]})),
+ // 18-24: paired portals, with portal lanes offset from the direct route.
+ ...Array.from({length:7},(_,i)=>({goal:`ワープホールを活用してブラックホールを作ろう！`,moves:4+i%2,par:2,kind:'blackhole',layout:[[4,158,360+i*4],[4,292,440-i*4]],portals:[{x:90,y:250+(i%3)*35,r:24},{x:355,y:560-(i%3)*30,r:24}]})),
+ // 25-30: all three gimmicks active in each board.
+ ...Array.from({length:6},(_,i)=>({goal:`全ギミックを使いブラックホールを誕生させよう！`,moves:5+i%2,par:2,kind:'blackhole',layout:[[4,158,360+i*3],[4,292,440-i*3]],walls:[{x:65,y:280+(i%2)*40,w:24,h:100},{x:360,y:475-(i%2)*30,w:24,h:100}],portals:[{x:105,y:570,r:22},{x:340,y:245,r:22}],wells:[{x:225,y:260,r:12,strength:1100},{x:225,y:570,r:12,strength:900}]}))
+];
+
+const baseData=n=>n<=10?S[n]:extra[n-11];
+function seeded(seed){let x=seed>>>0;return()=>{x=(x+0x6D2B79F5)|0;let t=Math.imul(x^(x>>>15),1|x);t^=t+Math.imul(t^(t>>>7),61|t);return((t^(t>>>14))>>>0)/4294967296}}
+function generatedStage(n){
+ const r=seeded(n*2654435761),pick=(a)=>a[Math.floor(r()*a.length)];
+ const count=2+Math.floor((n-30)/14),sep=104+Math.floor(r()*25),cy=365+Math.floor(r()*70);
+ const layout=Array.from({length:count},(_,i)=>[4,225+(i-(count-1)/2)*sep,cy+(r()-.5)*65]);
+ const d={goal:'惑星を導き、ブラックホールを誕生させよう！',moves:Math.min(10,4+Math.floor((n-31)/12)),par:2+Math.floor((n-31)/24),kind:'blackhole',layout};
+ const difficulty=(n-31)/69;
+ const wallCount=Math.min(4,Math.floor(difficulty*4.5));
+ const portalOn=r()<Math.min(.92,.12+difficulty*.85),wellCount=Math.min(3,Math.floor(difficulty*3.2));
+ if(wallCount)d.walls=Array.from({length:wallCount},(_,i)=>({x:pick([55,105,320,365]),y:190+Math.floor(r()*440),w:18+Math.floor(r()*13),h:65+Math.floor(r()*85)}));
+ if(portalOn){let y1=220+Math.floor(r()*130),y2=480+Math.floor(r()*130);d.portals=[{x:75+Math.floor(r()*55),y:y1,r:20+Math.floor(r()*7)},{x:320+Math.floor(r()*55),y:y2,r:20+Math.floor(r()*7)}]}
+ if(wellCount)d.wells=Array.from({length:wellCount},()=>({x:80+Math.floor(r()*290),y:210+Math.floor(r()*390),r:12,strength:650+Math.floor(r()*650)}));
+ return d
+}
+const data=n=>n<=30?baseData(n):(generatedStage(n));
+
+function rng(a,b){return a+Math.random()*(b-a)}
+function sound(f=440,d=.12,type='sine',vol=.035){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),v=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,audio.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*.55),audio.currentTime+d);v.gain.setValueAtTime(vol,audio.currentTime);v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.connect(v);v.connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
+function fanfare(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>sound(f,.32,'sine',.06),i*105))}
+function makeBody(level,x,y,vx=0,vy=0){return{level,x,y,vx,vy,r:radius[level],alive:true,portalWait:0}}
+function burst(x,y,color,n=14,power=2){for(let i=0;i<n;i++){let a=rng(0,TAU),v=rng(.5,power);particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rng(.35,.95),r:rng(1,3),color})}}
+function initStars(){stars=Array.from({length:145},()=>({x:rng(0,W),y:rng(0,H),r:rng(.4,1.7),p:rng(0,TAU),s:rng(.5,2)}))}
+function saveStars(n){let old=Number(saved.stars[n]||0);if(starsEarned>old)saved.stars[n]=starsEarned;saved.unlocked=Math.max(saved.unlocked,Math.min(9999,n+1));persist()}
+let starsEarned=0;
+function updateHUD(){$('stage').textContent=eventMode?({en:'EVENT',ja:'イベント',es:'EVENTO',pt:'EVENTO',ko:'이벤트',zh:'活动'}[gameLang])+' '+eventIndex+'/15':testingEditor?({en:'EDITOR TEST',ja:'エディターテスト',es:'PRUEBA DEL EDITOR',pt:'TESTE DO EDITOR',ko:'편집기 테스트',zh:'编辑器测试'}[gameLang]):({en:'STAGE',ja:'ステージ',es:'NIVEL',pt:'FASE',ko:'스테이지',zh:'关卡'}[gameLang])+' '+stageNo;$('goal').textContent=goalEN(currentStageData().goal,stageNo);$('moves').innerHTML=moves+'<small>'+T('moves')+'</small>';$('score').textContent=T('score')+'　'+score.toLocaleString()}
+function setOverlay(mode){$('overlay').className='active '+mode}
+function showTitle(){testingEditor=false;eventMode=false;running=false;$('gameHud').style.display='none';setOverlay('');}
+function showSelect(){testingEditor=false;eventMode=false;running=false;$('gameHud').style.display='none';renderStageGrid();setOverlay('select')}
+function renderStageGrid(){let grid=$('stageGrid');grid.innerHTML='';let cleared=Object.keys(saved.stars).filter(k=>Number(saved.stars[k])>0).length;const maxStage=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite));$('progressText').textContent=`${T('progress')}　${cleared} / ${maxStage}　　${T('unlocked')} STAGE ${saved.unlocked}`;for(let n=1;n<=maxStage;n++){let isRemote=!!remoteConfig.stages?.[String(n)];let locked=n>saved.unlocked&&!isRemote;let btn=document.createElement('button');btn.className='stageBtn'+(locked?' locked':'')+(saved.stars[n]?' done':'');btn.innerHTML=`<span>${n}</span><small>${saved.stars[n]?'★'.repeat(Number(saved.stars[n])):(isRemote?'NEW':'　')}</small>`;btn.disabled=locked;btn.addEventListener('click',()=>{stageNo=n;score=0;startStage()});grid.appendChild(btn)}}
+function startStage(){let d=currentStageData();bodies=d.layout.map(([lv,x,y])=>makeBody(lv,x,y));waves=[];particles=[];holes=[];walls=(d.walls||[]).map(w=>({...w}));portals=(d.portals||[]).map(p=>({...p,spin:0}));wells=(d.wells||[]).map(w=>({...w}));moves=initialMoves=d.moves;lock=0;stageBlackholes=0;ended=false;running=true;pointer=null;preview=null;clock=0;shake=0;$('gameHud').style.display='block';$('status').textContent='';$('overlay').className='game';updateHUD();last=performance.now()}
+function emitWave(x,y,pull){if(!running||lock>0||moves<=0)return;moves--;const max=pull?155:190;waves.push({x,y,r:pull?max:4,max,life:.72,pull});for(const b of bodies){let dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy)||1;if(d>max)continue;let fall=1-d/max;let force=(pull?-1:1)*(pull?4.6:5.1)*fall;b.vx+=dx/d*force;b.vy+=dy/d*force}burst(x,y,pull?'#ff9b43':'#62eaff',18,2.8);sound(pull?155:310,.2,pull?'triangle':'sine',.05);lock=2;$('status').textContent=T('moving');updateHUD()}
+function makeHole(x,y){stageBlackholes++;holes.push({x,y,t:0,r:18});sound(75,.7,'sawtooth',.07);burst(x,y,'#b88aff',40,4.5)}
+function merge(a,b){if(!a.alive||!b.alive)return;let x=(a.x+b.x)/2,y=(a.y+b.y)/2;a.alive=b.alive=false;score+=100*a.level;burst(x,y,planetColors[Math.min(4,a.level+1)],24,3.4);sound(360+a.level*145,.2,'sine',.05);if(a.level===4&&b.level===4)makeHole(x,y);else bodies.push(makeBody(Math.min(4,a.level+1),x,y,(a.vx+b.vx)*.18,(a.vy+b.vy)*.18))}
+function objectiveMet(){let d=currentStageData();if(d.kind==='blackhole')return stageBlackholes>=1;return bodies.length===1&&bodies[0].level>=d.lv}
+function clearStage(){if(ended)return;ended=true;running=false;let used=initialMoves-moves;starsEarned=used<=currentStageData().par?3:used<=currentStageData().par+1?2:1;if(!eventMode&&!testingEditor)saveStars(stageNo);$('starRank').textContent='★'.repeat(starsEarned)+'☆'.repeat(3-starsEarned);$('clearText').textContent=gameLang==='en'?`Cleared in ${used} moves! ${moves} moves remaining.`:`${used}手でクリア！ 残り${moves}手`;$('clearScore').textContent=score.toLocaleString();$('clearNext').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('nextUnlocked'):T('allClear');$('nextBtn').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('next'):T('select');setOverlay('clear');if(testingEditor){$('clearNext').textContent='エディタに戻ってJSONを書き出せます';$('nextBtn').textContent='エディタへ';$('nextBtn').onclick=()=>{testingEditor=false;editorOpen()}}else if(eventMode){$('clearNext').textContent=`イベント ${eventIndex}/15 クリア！`;$('nextBtn').textContent=eventIndex<15?'次のイベントステージ':'限定スキン獲得';$('nextBtn').onclick=()=>{if(eventIndex<15){eventIndex++;startStage()}else finishEvent()}}else{$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()}}for(let i=0;i<95;i++)burst(rng(35,415),rng(170,670),['#fff','#75eaff','#c29aff','#ffcf78'][i%4],1,rng(1,4));fanfare()}
+function failStage(){if(ended)return;ended=true;running=false;$('reviveBtn').style.display=saved.revives[String(stageNo)]?'none':'inline-block';$('failScore').textContent=score.toLocaleString();$('status').textContent='';setOverlay('fail');sound(110,.6,'triangle',.06)}
+
+let adTimer=null,adBusy=false,hintUntil=0,hintData=null;
+function showRewardAd(onRewardEarned){
+ if(adBusy)return;adBusy=true;let left=3;setOverlay('ad');$('adCountdown').textContent=left;
+ adTimer=setInterval(()=>{left--;if(left<=0){clearInterval(adTimer);adTimer=null;adBusy=false;setOverlay('game');if(typeof onRewardEarned==='function')onRewardEarned()}else $('adCountdown').textContent=left},1000)
+}
+function useRevive(){
+ const key=String(stageNo);if(saved.revives[key])return;
+ showRewardAd(()=>{saved.revives[key]=true;persist();moves+=2;initialMoves+=2;ended=false;running=true;lock=0;$('overlay').className='game';$('status').textContent=T('continue');updateHUD();sound(660,.25,'sine',.06)})
+}
+function nearestHint(){
+ let best=null,dist=Infinity;
+ for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){if(bodies[i].level!==bodies[j].level)continue;let d=Math.hypot(bodies[i].x-bodies[j].x,bodies[i].y-bodies[j].y);if(d<dist){dist=d;best=[bodies[i],bodies[j]]}}
+ if(!best)return null;
+ let a=best[0],b=best[1],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+ // Long press pulls both bodies toward the midpoint; choose a point just off the pair's midpoint for a visible, useful convergence vector.
+ return {x:mx,y:my,action:'長押し',pull:true,a:{x:a.x,y:a.y},b:{x:b.x,y:b.y}}
+}
+function requestHint(){if(!running||ended)return;showRewardAd(()=>{hintData=nearestHint();hintUntil=performance.now()+3000;if(!hintData){$('status').textContent=T('noPair')}else{$('status').textContent=T('hintText');sound(740,.2,'sine',.05)}})}
+const skinNames={cosmic:'宇宙・惑星',neon:'ネオンサイバー',sweets:'スイーツ',japan:'和風',eventSkin_spring:'イベント限定・春',eventSkin_summer:'イベント限定・夏',eventSkin_autumn:'イベント限定・秋',eventSkin_winter:'イベント限定・冬'};
+const skinCosts={cosmic:0,neon:1,sweets:1,japan:1,eventSkin_spring:0,eventSkin_summer:0,eventSkin_autumn:0,eventSkin_winter:0};
+function applySkin(){document.documentElement.dataset.skin=saved.skin;document.body.dataset.skin=saved.skin}
+function renderSkins(){
+ const box=$('skinChoices');box.innerHTML='';
+ for(const id of Object.keys(skinNames)){const unlocked=saved.skins.includes(id),eventOnly=id.startsWith('eventSkin_'),row=document.createElement('div');row.className='skinChoice';
+ const name=document.createElement('strong');name.textContent=skinNames[id]+(saved.skin===id?' ✓':'');const btn=document.createElement('button');btn.className='secondary';btn.textContent=unlocked?T('useSkin'):eventOnly?T('eventUnlock'):T('unlock');btn.disabled=eventOnly&&!unlocked;btn.onclick=()=>{if(unlocked){saved.skin=id;persist();applySkin();renderSkins()}else showRewardAd(()=>{if(!saved.skins.includes(id))saved.skins.push(id);saved.skin=id;persist();applySkin();renderSkins();setOverlay('skin')})};row.append(name,btn);box.appendChild(row)}
+}
+function openSkins(){renderSkins();setOverlay('skin')}
+
+function collideWall(b,w){let cx=Math.max(w.x,Math.min(b.x,w.x+w.w)),cy=Math.max(w.y,Math.min(b.y,w.y+w.h)),dx=b.x-cx,dy=b.y-cy,d=Math.hypot(dx,dy);if(d>=b.r||d===0)return;let nx=dx/d,ny=dy/d,penetration=b.r-d;b.x+=nx*penetration;b.y+=ny*penetration;let dot=b.vx*nx+b.vy*ny;if(dot<0){b.vx-=1.72*dot*nx;b.vy-=1.72*dot*ny;sound(220,.06,'triangle',.018);burst(cx,cy,'#a8f6ff',5,1.3)}}
+function update(dt){clock+=dt;
+ for(const b of bodies){if(!b.alive)continue;b.portalWait=Math.max(0,b.portalWait-dt);
+  // Gravity wells gently bend trajectories using a softened inverse-square pull.
+  for(const w of wells){let dx=w.x-b.x,dy=w.y-b.y,d2=dx*dx+dy*dy+1500,d=Math.sqrt(d2);if(d<230){let f=Math.min(1.1,w.strength/d2)*dt*60;b.vx+=dx/d*f;b.vy+=dy/d*f}}
+  b.x+=b.vx*dt*60;b.y+=b.vy*dt*60;b.vx*=Math.pow(.982,dt*60);b.vy*=Math.pow(.982,dt*60);
+  if(b.x<b.r+8){b.x=b.r+8;b.vx=Math.abs(b.vx)*.62}if(b.x>W-b.r-8){b.x=W-b.r-8;b.vx=-Math.abs(b.vx)*.62}if(b.y<158+b.r){b.y=158+b.r;b.vy=Math.abs(b.vy)*.62}if(b.y>H-65-b.r){b.y=H-65-b.r;b.vy=-Math.abs(b.vy)*.62}
+  for(const w of walls)collideWall(b,w);
+  if(portals.length===2&&b.portalWait<=0){let p=portals[0],q=portals[1],d1=Math.hypot(b.x-p.x,b.y-p.y),d2=Math.hypot(b.x-q.x,b.y-q.y),src=d1<b.r+p.r?p:d2<b.r+q.r?q:null;if(src){let dst=src===p?q:p,dx=b.x-src.x,dy=b.y-src.y,ang=Math.atan2(b.vy,b.vx);b.x=dst.x+Math.cos(ang)*(dst.r+b.r+5);b.y=dst.y+Math.sin(ang)*(dst.r+b.r+5);b.portalWait=.85;burst(src.x,src.y,'#8af8ff',12,2);burst(dst.x,dst.y,'#c49aff',12,2);sound(520,.14,'sine',.04)}}
+ }
+ // Resolve equal-level collisions, including chain merges.
+ for(let i=0;i<bodies.length;i++){let a=bodies[i];if(!a.alive)continue;for(let j=i+1;j<bodies.length;j++){let b=bodies[j];if(!b.alive||a.level!==b.level)continue;let d=Math.hypot(b.x-a.x,b.y-a.y)||.001;if(d<a.r+b.r){merge(a,b);break}}}
+ bodies=bodies.filter(b=>b.alive);
+ for(const h of holes){h.t+=dt;if(h.t>1.5){burst(h.x,h.y,'#ffbd77',45,5);shake=12}}holes=holes.filter(h=>h.t<=1.5);
+ for(const w of waves){w.life-=dt;if(w.pull)w.r=Math.max(0,w.r-dt*220);else w.r+=dt*270}waves=waves.filter(w=>w.life>0);
+ for(const p of particles){p.x+=p.vx*dt*60;p.y+=p.vy*dt*60;p.vx*=.98;p.vy*=.98;p.life-=dt}particles=particles.filter(p=>p.life>0);if(shake>0)shake*=.88;
+ if(running){if(objectiveMet()){clearStage();return}if(lock>0){lock=Math.max(0,lock-dt);let still=bodies.every(b=>Math.hypot(b.vx,b.vy)<.16);if(still||lock<=0){lock=0;$('status').textContent='';if(moves===0&&!objectiveMet())failStage()}}else if(moves===0)failStage()}updateHUD()}
+function drawBody(b){ctx.save();ctx.translate(b.x,b.y);ctx.filter=saved.skin==='neon'?'hue-rotate(75deg) saturate(2.2)':saved.skin==='sweets'?'hue-rotate(300deg) saturate(.72) brightness(1.18)':saved.skin==='japan'?'grayscale(.72) sepia(.55) contrast(1.12)':saved.skin.startsWith('eventSkin_')?'saturate(1.5) hue-rotate(20deg)':'none';let r=b.r,g=ctx.createRadialGradient(-r*.35,-r*.4,2,0,0,r*1.25);if(b.level===1){g.addColorStop(0,'#e6edf6');g.addColorStop(.45,'#8795aa');g.addColorStop(1,'#30394d')}else if(b.level===2){g.addColorStop(0,'#9deaff');g.addColorStop(.4,'#238bd1');g.addColorStop(1,'#082c69')}else if(b.level===3){g.addColorStop(0,'#ffe2ad');g.addColorStop(.45,'#c78b58');g.addColorStop(1,'#55334d')}else{g.addColorStop(0,'#fffbd0');g.addColorStop(.45,'#ffc34d');g.addColorStop(1,'#ed4f25')}ctx.shadowColor=planetColors[b.level];ctx.shadowBlur=b.level===4?24:10;ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();ctx.shadowBlur=0;if(b.level===1){ctx.fillStyle='#36415488';for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(Math.cos(i*2)*r*.45,Math.sin(i*2)*r*.45,r*.16,0,TAU);ctx.fill()}}if(b.level===2){ctx.fillStyle='#54c879';ctx.beginPath();ctx.ellipse(-r*.15,-r*.08,r*.35,r*.2,-.4,0,TAU);ctx.fill();ctx.beginPath();ctx.ellipse(r*.35,r*.32,r*.2,r*.13,.5,0,TAU);ctx.fill()}if(b.level===3){ctx.save();ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.clip();ctx.fillStyle='#784b58';for(let y=-r;y<r;y+=9)ctx.fillRect(-r,y,r*2,3);ctx.restore()}if(b.level===4){ctx.strokeStyle='#fff5bd';ctx.globalAlpha=.6;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r*.72,0,TAU);ctx.stroke()}ctx.restore()}
+function draw(){ctx.save();if(shake>.5)ctx.translate(rng(-shake,shake),rng(-shake,shake));let bg=ctx.createLinearGradient(0,0,W,H);
+ const themes={cosmic:['#070d27','#08091b','#02040d'],neon:['#090021','#18002c','#02000d'],sweets:['#fff0f5','#ffe4ec','#f6d8ff'],japan:['#17120d','#332515','#080705'],eventSkin_spring:seasonMeta.spring.bg,eventSkin_summer:seasonMeta.summer.bg,eventSkin_autumn:seasonMeta.autumn.bg,eventSkin_winter:seasonMeta.winter.bg};
+ const pal=eventMode?seasonMeta[eventSeason].bg:(themes[saved.skin]||themes.cosmic);bg.addColorStop(0,pal[0]);bg.addColorStop(.55,pal[1]);bg.addColorStop(1,pal[2]);ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);for(const s of stars){ctx.globalAlpha=.25+.65*(.5+.5*Math.sin(clock*s.s+s.p));ctx.fillStyle=saved.skin==='japan'?'#e8c978':saved.skin==='sweets'?'#ffffff':saved.skin==='neon'?'#4dfff5':'#d8e8ff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill()}ctx.globalAlpha=1;let ng=ctx.createRadialGradient(210,420,5,210,420,260);ng.addColorStop(0,'#34316b22');ng.addColorStop(1,'#151b4200');ctx.fillStyle=ng;ctx.fillRect(0,150,W,620);
+ // crystal asteroid walls
+ for(const w of walls){ctx.save();ctx.shadowColor='#72eaff';ctx.shadowBlur=13;let g=ctx.createLinearGradient(w.x,w.y,w.x+w.w,w.y+w.h);g.addColorStop(0,'#b5fbff');g.addColorStop(.5,'#477cb4');g.addColorStop(1,'#1c315d');ctx.fillStyle=g;ctx.strokeStyle='#c9fbff';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(w.x+w.w*.5,w.y);ctx.lineTo(w.x+w.w,w.y+w.h*.18);ctx.lineTo(w.x+w.w*.82,w.y+w.h);ctx.lineTo(w.x+w.w*.18,w.y+w.h);ctx.lineTo(w.x,w.y+w.h*.2);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}
+ // paired portals
+ for(let i=0;i<portals.length;i++){let p=portals[i];ctx.save();ctx.translate(p.x,p.y);ctx.rotate(clock*(i?-.8:.8));ctx.shadowColor=i?'#bd8cff':'#65f5ff';ctx.shadowBlur=18;ctx.strokeStyle=i?'#bd8cff':'#65f5ff';ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(0,0,p.r,p.r*.62,0,0,TAU);ctx.stroke();ctx.setLineDash([4,5]);ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,0,p.r*.72,p.r*.42,0,0,TAU);ctx.stroke();ctx.restore()}
+ // gravity wells
+ for(const w of wells){ctx.save();ctx.translate(w.x,w.y);ctx.rotate(clock);ctx.strokeStyle='#b18aff99';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,25,0,TAU);ctx.stroke();ctx.strokeStyle='#e0b7ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,10,0,TAU);ctx.stroke();ctx.fillStyle='#21103e';ctx.shadowColor='#b18aff';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(0,0,6,0,TAU);ctx.fill();ctx.restore()}
+ for(const w of waves){ctx.globalAlpha=Math.max(0,w.life/.72);ctx.strokeStyle=w.pull?'#ff9b43':'#72eaff';ctx.lineWidth=w.pull?3:2.5;ctx.shadowColor=w.pull?'#ff9b43':'#72eaff';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(w.x,w.y,w.r,0,TAU);ctx.stroke();ctx.shadowBlur=0}ctx.globalAlpha=1;
+ if(preview){let held=performance.now()-pressAt>=200;ctx.strokeStyle=held?'#ff9b43cc':'#73eaffcc';ctx.fillStyle=held?'#ff9b4308':'#73eaff08';ctx.lineWidth=1.7;ctx.setLineDash([7,6]);ctx.beginPath();ctx.arc(preview.x,preview.y,held?155:190,0,TAU);ctx.fill();ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(preview.x,preview.y,5,0,TAU);ctx.fillStyle=held?'#ffb16b':'#fff';ctx.fill()}
+ for(const h of holes){ctx.save();ctx.translate(h.x,h.y);ctx.rotate(clock*2);ctx.strokeStyle='#b98aff';ctx.lineWidth=7;ctx.globalAlpha=.8;ctx.beginPath();ctx.ellipse(0,0,31,12,0,0,TAU);ctx.stroke();ctx.strokeStyle='#ffb36d';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,0,24,8,0,0,TAU);ctx.stroke();ctx.globalAlpha=1;ctx.fillStyle='#02010a';ctx.shadowColor='#a879ff';ctx.shadowBlur=20;ctx.beginPath();ctx.arc(0,0,17,0,TAU);ctx.fill();ctx.restore()}
+ if(hintData&&performance.now()<hintUntil){ctx.save();ctx.strokeStyle='#fff18a';ctx.shadowColor='#fff18a';ctx.shadowBlur=22;ctx.lineWidth=4;ctx.setLineDash([9,6]);ctx.beginPath();ctx.arc(hintData.x,hintData.y,54+Math.sin(clock*8)*7,0,TAU);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(hintData.a.x,hintData.a.y);ctx.lineTo(hintData.x,hintData.y);ctx.lineTo(hintData.b.x,hintData.b.y);ctx.stroke();ctx.restore()}else if(hintData){hintData=null}
+ if(eventMode){ctx.save();ctx.globalAlpha=.28;ctx.font='26px serif';const deco=seasonMeta[eventSeason].decor.split(' ');for(let i=0;i<14;i++){ctx.fillText(deco[i%deco.length],(i*83+Math.floor(clock*8))%W,150+(i*67)%590)}ctx.restore()}
+ for(const b of bodies)drawBody(b);for(const p of particles){ctx.globalAlpha=Math.max(0,p.life/.95);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill()}ctx.globalAlpha=1;let shade=ctx.createLinearGradient(0,0,0,165);shade.addColorStop(0,'#02040ddd');shade.addColorStop(1,'#02040d00');ctx.fillStyle=shade;ctx.fillRect(0,0,W,165);ctx.restore()}
+function frame(t){let dt=Math.min(.032,(t-last)/1000||.016);last=t;if(running||particles.length)update(dt);else clock+=dt;draw();requestAnimationFrame(frame)}
+function coords(e){let r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+cv.addEventListener('pointerdown',e=>{if(!running||lock>0||moves<=0)return;let p=coords(e);if(p.y<155||p.y>730)return;pointer=p;preview=p;pressAt=performance.now();cv.setPointerCapture(e.pointerId);e.preventDefault()});
+cv.addEventListener('pointermove',e=>{if(pointer){preview=coords(e);e.preventDefault()}});
+cv.addEventListener('pointerup',e=>{if(!pointer)return;let p=coords(e),pull=performance.now()-pressAt>=200;pointer=null;preview=null;emitWave(p.x,p.y,pull);e.preventDefault()});
+cv.addEventListener('pointercancel',()=>{pointer=null;preview=null});
+
+// Remote operations: the app remains playable offline using deterministic built-in data.
+const REMOTE_CONFIG_URL='https://gist.githubusercontent.com/yasuhiroo84-cyber/0b61f7199190ae8937cb7979c4bd6d74/raw/b8dfbb487776e434607d1071f8ab2145850d096b/remote_config.json';
+let remoteConfig={stages:{},event:null},remoteReady=false;
+let eventSeason='spring',eventIndex=1,eventMode=false,eventCompleted=false,editorTool='1',editorStage={layout:[],walls:[],portals:[],wells:[],moves:5,par:2,kind:'blackhole'},editorReturn=false,testingEditor=false;
+let gameLang=localStorage.getItem('cosmicRippleLanguage')||'en';
+const L={
+ en:{tag:'Guide planets with push and pull waves',intro:'100 stages · 4 visual themes',skin:'🎨 Change Skin',event:'🌸 Limited-Time Event!',hint:'💡 Hint (Ad)',push:'Tap: Push',pull:'Hold: Pull',eventTitle:'SEASONAL EVENT',eventCount:'Limited-time · 15 stages',eventDesc:'Clear all 15 event stages to earn an exclusive skin!',spring:'Spring',summer:'Summer',autumn:'Autumn',winter:'Winter',playEvent:'Play Event',back:'Back',editor:'STAGE EDITOR',editorDesc:'Tap the board to place or remove the selected object',planet:'Planet',wall:'Reflector',portal:'Portal',well:'Gravity Well',erase:'Erase',test:'▶ Test This Layout',copy:'Copy JSON',skinTitle:'SKIN SELECT',skinDesc:'Watch an ad to permanently unlock a theme',ad:'🎬 AD PLAYING...',preparing:'Preparing your reward',select:'STAGE SELECT',title:'TITLE',clear:'STAGE CLEAR!!',praise:'Brilliant gravity control!',next:'NEXT STAGE',out:'OUT OF MOVES',fail:'Out of moves! Try this stage again.',revive:'🎬 Watch an ad to revive with +2 moves!',retry:'RETRY STAGE',moves:'MOVES',progress:'Progress',unlocked:'Unlocked',score:'COSMIC SCORE',moving:'MOVING...',continue:'+2 MOVES — CONTINUE',hintText:'HINT: Hold the center of the glowing ring!',noPair:'No matching planet pair found.',nextUnlocked:'Next stage unlocked!',allClear:'ALL STAGES COMPLETE!',useSkin:'Use This Skin',unlock:'🎬 Watch Ad to Unlock',eventUnlock:'Clear all 15 event stages to unlock'},
+ ja:{tag:'押し出す波と引き寄せる波で惑星を導こう',intro:'全100ステージ・4つのビジュアルテーマ',skin:'🎨 スキン変更',event:'🌸 期間限定イベント開催中！',hint:'💡 ヒント（広告）',push:'短タップ＝押し出す',pull:'長押し＝引き寄せる',eventTitle:'期間限定イベント',eventCount:'期間限定・全15ステージ',eventDesc:'イベントステージを15面クリアして限定スキンを獲得しよう！',spring:'春',summer:'夏',autumn:'秋',winter:'冬',playEvent:'イベントに挑戦',back:'戻る',editor:'ステージエディター',editorDesc:'盤面をタップして選択中のオブジェクトを配置／削除',planet:'惑星',wall:'反射壁',portal:'ワープ',well:'重力井戸',erase:'削除',test:'▶ この配置をテスト',copy:'JSONをコピー',skinTitle:'スキン選択',skinDesc:'広告視聴でテーマを永続アンロック',ad:'🎬 広告再生中...',preparing:'特典を準備しています',select:'ステージ選択',title:'タイトル',clear:'ステージクリア!!',praise:'見事な重力操作！',next:'次のステージ',out:'手数切れ！',fail:'手数切れ！ このステージをやり直そう',revive:'🎬 広告を見て +2手 復活！',retry:'ステージをやり直す',moves:'手数',progress:'進行状況',unlocked:'解放済み',score:'COSMIC SCORE',moving:'移動中...',continue:'続行！ +2手',hintText:'ヒント：光るリングの中央を長押し！',noPair:'同じレベルの惑星ペアがありません',nextUnlocked:'次のステージが解放されました',allClear:'全ステージ制覇！',useSkin:'このスキンを使う',unlock:'🎬 広告を見て解放',eventUnlock:'イベント15面クリアで獲得'}
+,
+ es:{tag:'Guía los planetas con ondas de empuje y atracción',intro:'100 niveles · 4 temas visuales',skin:'🎨 Cambiar aspecto',event:'🌸 ¡Evento por tiempo limitado!',hint:'💡 Pista (anuncio)',push:'Tocar: Empujar',pull:'Mantener: Atraer',eventTitle:'EVENTO DE TEMPORADA',eventCount:'Tiempo limitado · 15 niveles',eventDesc:'¡Completa los 15 niveles del evento para conseguir un aspecto exclusivo!',spring:'Primavera',summer:'Verano',autumn:'Otoño',winter:'Invierno',playEvent:'Jugar evento',back:'Volver',editor:'EDITOR DE NIVELES',editorDesc:'Toca el tablero para colocar o quitar el objeto seleccionado',planet:'Planeta',wall:'Pared reflectante',portal:'Portal',well:'Pozo gravitatorio',erase:'Borrar',test:'▶ Probar diseño',copy:'Copiar JSON',skinTitle:'SELECCIÓN DE ASPECTO',skinDesc:'Mira un anuncio para desbloquear un tema permanentemente',ad:'🎬 ANUNCIO EN CURSO...',preparing:'Preparando tu recompensa',select:'SELECCIÓN DE NIVEL',title:'TÍTULO',clear:'¡NIVEL COMPLETADO!',praise:'¡Magnífico control de la gravedad!',next:'SIGUIENTE NIVEL',out:'SIN MOVIMIENTOS',fail:'¡No quedan movimientos! Inténtalo de nuevo.',revive:'🎬 Mira un anuncio y vuelve con +2 movimientos',retry:'REINTENTAR NIVEL',moves:'MOVIMIENTOS',progress:'Progreso',unlocked:'Desbloqueado',score:'PUNTUACIÓN CÓSMICA',moving:'EN MOVIMIENTO...',continue:'CONTINUAR: +2 MOVIMIENTOS',hintText:'PISTA: ¡Mantén pulsado el centro del anillo brillante!',noPair:'No hay planetas del mismo nivel para combinar.',nextUnlocked:'¡Siguiente nivel desbloqueado!',allClear:'¡TODOS LOS NIVELES COMPLETADOS!',useSkin:'Usar este aspecto',unlock:'🎬 Ver anuncio para desbloquear',eventUnlock:'Completa los 15 niveles del evento para desbloquear'},
+ pt:{tag:'Guie os planetas com ondas de repulsão e atração',intro:'100 fases · 4 temas visuais',skin:'🎨 Mudar visual',event:'🌸 Evento por tempo limitado!',hint:'💡 Dica (anúncio)',push:'Toque: Empurrar',pull:'Segure: Atrair',eventTitle:'EVENTO DE TEMPORADA',eventCount:'Tempo limitado · 15 fases',eventDesc:'Complete as 15 fases do evento para ganhar um visual exclusivo!',spring:'Primavera',summer:'Verão',autumn:'Outono',winter:'Inverno',playEvent:'Jogar evento',back:'Voltar',editor:'EDITOR DE FASES',editorDesc:'Toque no tabuleiro para colocar ou remover o objeto selecionado',planet:'Planeta',wall:'Parede refletora',portal:'Portal',well:'Poço gravitacional',erase:'Apagar',test:'▶ Testar layout',copy:'Copiar JSON',skinTitle:'SELEÇÃO DE VISUAL',skinDesc:'Assista a um anúncio para desbloquear um tema permanentemente',ad:'🎬 ANÚNCIO EM EXIBIÇÃO...',preparing:'Preparando sua recompensa',select:'SELEÇÃO DE FASE',title:'INÍCIO',clear:'FASE CONCLUÍDA!!',praise:'Excelente controle da gravidade!',next:'PRÓXIMA FASE',out:'SEM MOVIMENTOS',fail:'Acabaram os movimentos! Tente novamente.',revive:'🎬 Assista a um anúncio e ganhe +2 movimentos!',retry:'TENTAR NOVAMENTE',moves:'MOVIMENTOS',progress:'Progresso',unlocked:'Desbloqueadas',score:'PONTUAÇÃO CÓSMICA',moving:'EM MOVIMENTO...',continue:'CONTINUAR: +2 MOVIMENTOS',hintText:'DICA: Segure o centro do anel brilhante!',noPair:'Não há planetas do mesmo nível para combinar.',nextUnlocked:'Próxima fase desbloqueada!',allClear:'TODAS AS FASES CONCLUÍDAS!',useSkin:'Usar este visual',unlock:'🎬 Assistir anúncio para desbloquear',eventUnlock:'Complete as 15 fases do evento para desbloquear'},
+ ko:{tag:'밀어내기와 끌어당기기 파동으로 행성을 이끄세요',intro:'100개 스테이지 · 4가지 비주얼 테마',skin:'🎨 스킨 변경',event:'🌸 기간 한정 이벤트!',hint:'💡 힌트 (광고)',push:'탭: 밀어내기',pull:'길게 누르기: 끌어당기기',eventTitle:'시즌 이벤트',eventCount:'기간 한정 · 15개 스테이지',eventDesc:'이벤트 스테이지 15개를 모두 클리어하고 한정 스킨을 획득하세요!',spring:'봄',summer:'여름',autumn:'가을',winter:'겨울',playEvent:'이벤트 플레이',back:'뒤로',editor:'스테이지 편집기',editorDesc:'보드를 탭해 선택한 오브젝트를 배치하거나 삭제하세요',planet:'행성',wall:'반사 벽',portal:'포털',well:'중력 우물',erase:'삭제',test:'▶ 배치 테스트',copy:'JSON 복사',skinTitle:'스킨 선택',skinDesc:'광고를 보고 테마를 영구 해제하세요',ad:'🎬 광고 재생 중...',preparing:'보상을 준비하고 있습니다',select:'스테이지 선택',title:'타이틀',clear:'스테이지 클리어!!',praise:'훌륭한 중력 조작!',next:'다음 스테이지',out:'이동 횟수 초과',fail:'이동 횟수가 부족합니다. 다시 도전하세요.',revive:'🎬 광고를 보고 이동 횟수 +2로 부활!',retry:'스테이지 재시도',moves:'이동 횟수',progress:'진행 상황',unlocked:'해제됨',score:'코스믹 점수',moving:'이동 중...',continue:'계속하기! 이동 횟수 +2',hintText:'힌트: 빛나는 링의 중앙을 길게 누르세요!',noPair:'합칠 수 있는 같은 레벨의 행성이 없습니다.',nextUnlocked:'다음 스테이지가 해제되었습니다!',allClear:'모든 스테이지 완료!',useSkin:'이 스킨 사용',unlock:'🎬 광고를 보고 해제',eventUnlock:'이벤트 15개 스테이지를 클리어해 해제'},
+ zh:{tag:'用排斥波和吸引波引导行星',intro:'100个关卡 · 4种视觉主题',skin:'🎨 更换皮肤',event:'🌸 限时活动！',hint:'💡 提示（广告）',push:'轻点：推开',pull:'长按：吸引',eventTitle:'季节活动',eventCount:'限时活动 · 15个关卡',eventDesc:'通关全部15个活动关卡，获得限定皮肤！',spring:'春季',summer:'夏季',autumn:'秋季',winter:'冬季',playEvent:'参加活动',back:'返回',editor:'关卡编辑器',editorDesc:'点击棋盘放置或删除当前选中的物体',planet:'行星',wall:'反射墙',portal:'传送门',well:'引力井',erase:'删除',test:'▶ 测试当前布局',copy:'复制 JSON',skinTitle:'选择皮肤',skinDesc:'观看广告即可永久解锁主题',ad:'🎬 广告播放中...',preparing:'正在准备奖励',select:'选择关卡',title:'标题',clear:'关卡完成！',praise:'引力控制得非常出色！',next:'下一关',out:'步数用尽',fail:'步数用完了！请重新挑战本关。',revive:'🎬 观看广告，增加2步并继续！',retry:'重试本关',moves:'步数',progress:'进度',unlocked:'已解锁',score:'宇宙分数',moving:'移动中...',continue:'继续！+2步',hintText:'提示：长按发光圆环的中心！',noPair:'没有可以合并的同级行星。',nextUnlocked:'下一关已解锁！',allClear:'全部关卡完成！',useSkin:'使用此皮肤',unlock:'🎬 观看广告解锁',eventUnlock:'通关全部15个活动关卡即可解锁'}
+
+};
+function T(k){return L[gameLang][k]||L.en[k]||k}
+function setGameLanguage(lang){gameLang=['en','ja','es','pt','ko','zh'].includes(lang)?lang:'en';localStorage.setItem('cosmicRippleLanguage',gameLang);document.documentElement.lang=gameLang;const ja=gameLang==='ja';
+ $('titlePanel').querySelector('p').innerHTML='MASTER THE GRAVITY<br><span style="color:#7deaff">'+(ja?'押し出す波':'Push waves')+'</span> '+(ja?'と':'and')+' <span style="color:#ffad65">'+(ja?'引き寄せる波':'pull waves')+'</span> '+(ja?'で惑星を導こう':'to guide planets')+'<br>'+T('intro');
+ $('skinBtn').textContent=T('skin');$('eventBanner').textContent=T('event');$('hintBtn').textContent=T('hint');$('guide').innerHTML='<span class="key"><i class="dot blue"></i>'+T('push')+'</span><span class="key"><i class="dot orange"></i>'+T('pull')+'</span>';
+ $('eventPanel').querySelector('h1').textContent=T('eventTitle');$('eventStatus').textContent=T('eventCount');$('eventDescription').textContent=T('eventDesc');document.querySelectorAll('.seasonPick').forEach(b=>b.textContent=T(b.dataset.season));$('eventPlay').textContent=T('playEvent');$('eventBack').textContent=T('back');
+ $('editorPanel').querySelector('h1').textContent=T('editor');$('editorPanel').querySelector('p').textContent=T('editorDesc');document.querySelectorAll('#editorTools button').forEach(b=>{let k=b.dataset.tool;b.textContent=({'1':T('planet')+' Lv1','2':'Lv2','3':'Lv3','4':'Lv4',wall:T('wall'),portal:T('portal'),well:T('well'),erase:T('erase')})[k]});$('editorTest').textContent=T('test');$('editorCopy').textContent=T('copy');$('editorBack').textContent=T('back');
+ $('skinPanel').querySelector('h1').textContent=T('skinTitle');$('skinPanel').querySelector('p').textContent=T('skinDesc');$('adPanel').querySelector('h1').textContent=T('ad');$('adPanel').querySelectorAll('p')[1].textContent=T('preparing');$('selectPanel').querySelector('h1').textContent=T('select');$('backTitle').textContent=T('title');$('clearPanel').querySelector('h1').textContent=T('clear');$('selectAfter').textContent=T('select');$('failPanel').querySelector('h1').innerHTML=ja?'手数切れ！':'OUT OF<br>MOVES';$('failPanel').querySelector('p').textContent=T('fail');$('reviveBtn').textContent=T('revive');$('againBtn').textContent=T('retry');$('selectFail').textContent=T('select');$('langBtn').textContent='🌐 '+({en:'English',ja:'日本語',es:'Español',pt:'Português',ko:'한국어',zh:'简体中文'}[gameLang])+' ▾';updateHUD();renderSkins();renderStageGrid();}
+function goalEN(g,n){if(gameLang==='ja')return g;const fixed={1:'Merge two asteroids to create Earth!',2:'Combine four asteroids to create Jupiter!',3:'Merge two Earths to create Jupiter!',4:'Create a Sun from four Earths!',5:'Merge two Jupiters to create a Sun!',6:'Create a black hole from four Jupiters!',7:'Collide two Suns to create a black hole!',8:'Evolve eight asteroids into one Sun!',9:'Collide two Suns to create a black hole!',10:'Turn four Jupiters into two Suns, then create a black hole!'};let en=fixed[n]||(g.includes('クリスタル壁')?'Use crystal walls to create a black hole!':g.includes('ワープホール')?'Use portals to create a black hole!':g.includes('全ギミック')?'Use all special objects to create a black hole!':g.includes('イベント惑星')?'Merge the event planets!':'Guide the planets to create a black hole!');if(gameLang==='en')return en;const localized={es:{'Merge two asteroids to create Earth!':'¡Fusiona dos asteroides para crear la Tierra!','Combine four asteroids to create Jupiter!':'¡Combina cuatro asteroides para crear Júpiter!','Merge two Earths to create Jupiter!':'¡Fusiona dos Tierras para crear Júpiter!','Create a Sun from four Earths!':'¡Crea un Sol con cuatro Tierras!','Merge two Jupiters to create a Sun!':'¡Fusiona dos Júpiter para crear un Sol!','Create a black hole from four Jupiters!':'¡Crea un agujero negro con cuatro Júpiter!','Collide two Suns to create a black hole!':'¡Haz chocar dos soles para crear un agujero negro!','Evolve eight asteroids into one Sun!':'¡Transforma ocho asteroides en un Sol!','Turn four Jupiters into two Suns, then create a black hole!':'¡Convierte cuatro Júpiter en dos soles y crea un agujero negro!'},pt:{'Merge two asteroids to create Earth!':'Junte dois asteroides para criar a Terra!','Combine four asteroids to create Jupiter!':'Combine quatro asteroides para criar Júpiter!','Merge two Earths to create Jupiter!':'Junte duas Terras para criar Júpiter!','Create a Sun from four Earths!':'Crie um Sol com quatro Terras!','Merge two Jupiters to create a Sun!':'Junte dois Júpiteres para criar um Sol!','Create a black hole from four Jupiters!':'Crie um buraco negro com quatro Júpiteres!','Collide two Suns to create a black hole!':'Faça dois sóis colidirem para criar um buraco negro!','Evolve eight asteroids into one Sun!':'Transforme oito asteroides em um Sol!','Turn four Jupiters into two Suns, then create a black hole!':'Transforme quatro Júpiteres em dois sóis e crie um buraco negro!'},ko:{'Merge two asteroids to create Earth!':'소행성 두 개를 합쳐 지구를 만드세요!','Combine four asteroids to create Jupiter!':'소행성 네 개를 합쳐 목성을 만드세요!','Merge two Earths to create Jupiter!':'지구 두 개를 합쳐 목성을 만드세요!','Create a Sun from four Earths!':'지구 네 개로 태양을 만드세요!','Merge two Jupiters to create a Sun!':'목성 두 개를 합쳐 태양을 만드세요!','Create a black hole from four Jupiters!':'목성 네 개로 블랙홀을 만드세요!','Collide two Suns to create a black hole!':'태양 두 개를 충돌시켜 블랙홀을 만드세요!','Evolve eight asteroids into one Sun!':'소행성 여덟 개를 태양 하나로 진화시키세요!','Turn four Jupiters into two Suns, then create a black hole!':'목성 네 개를 태양 두 개로 만든 뒤 블랙홀을 만드세요!'},zh:{'Merge two asteroids to create Earth!':'合并两个小行星，创造地球！','Combine four asteroids to create Jupiter!':'组合四个小行星，创造木星！','Merge two Earths to create Jupiter!':'合并两个地球，创造木星！','Create a Sun from four Earths!':'用四个地球创造太阳！','Merge two Jupiters to create a Sun!':'合并两个木星，创造太阳！','Create a black hole from four Jupiters!':'用四个木星创造黑洞！','Collide two Suns to create a black hole!':'让两个太阳相撞，创造黑洞！','Evolve eight asteroids into one Sun!':'将八个小行星进化成一个太阳！','Turn four Jupiters into two Suns, then create a black hole!':'将四个木星变成两个太阳，再创造黑洞！'}};return localized[gameLang]?.[en]||en;if(g.includes('ワープホール'))return 'Use portals to create a black hole!';if(g.includes('全ギミック'))return 'Use all special objects to create a black hole!';if(g.includes('イベント惑星'))return 'Merge the event planets!';return 'Guide the planets to create a black hole!'}
+
+const seasonMeta={
+ spring:{title:'春の花見まつり',decor:'🌸 🍡 🌸',bg:['#351b36','#6d3154','#170d24'],skin:'sakura',desc:'桜吹雪と三色団子の宇宙を旅しよう'},
+ summer:{title:'夏の星祭り',decor:'🎆 🍉 🎇',bg:['#092b54','#153e76','#06152e'],skin:'fireworks',desc:'花火とスイカが彩る星祭り'},
+ autumn:{title:'秋のお月見',decor:'🌕 🍁 🌾',bg:['#38200e','#75451c','#160d08'],skin:'moon',desc:'満月と紅葉の夜を進もう'},
+ winter:{title:'冬の聖夜',decor:'❄️ 🎄 ✨',bg:['#102944','#244a70','#071421'],skin:'snow',desc:'雪の結晶とオーナメントの世界'}
+};
+function eventStage(n){
+ const r=seeded((n+1)*7919+({spring:11,summer:23,autumn:37,winter:53}[eventSeason]));
+ const lv=n<5?2:n<10?3:4,sep=90+Math.floor(r()*25),y=340+Math.floor(r()*100);
+ const layout=[[lv,225-sep/2,y],[lv,225+sep/2,y+(r()-.5)*30]];
+ const d={goal:'イベント惑星を合体させよう！',moves:4+Math.floor(n/5),par:2,kind:lv===4?'blackhole':'level',lv:lv+1,layout};
+ if(n>=3)d.walls=[{x:65+Math.floor(r()*25),y:260,w:22,h:100},{x:355,y:450,w:22,h:100}];
+ if(n>=6)d.portals=[{x:95,y:240,r:23},{x:350,y:570,r:23}];
+ if(n>=9)d.wells=[{x:225,y:245,r:12,strength:800},{x:225,y:570,r:12,strength:900}];
+ return d;
+}
+function currentStageData(){if(testingEditor)return editorStage;if(eventMode)return eventStage(eventIndex-1);return remoteConfig.stages?.[String(stageNo)]||data(stageNo)}
+async function loadRemoteConfig(){
+ try{
+  const res=await fetch(REMOTE_CONFIG_URL,{cache:'no-store'});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const cfg=await res.json();
+  if(cfg&&typeof cfg==='object'){
+   if(cfg.stages&&typeof cfg.stages==='object')remoteConfig.stages=cfg.stages;
+   if(cfg.event&&typeof cfg.event==='object')remoteConfig.event=cfg.event;
+  }
+ }catch(err){console.info('Remote config unavailable; using built-in defaults',err)}
+ remoteReady=true;renderEventPanel();renderStageGrid();
+}
+function renderEventPanel(){
+ const meta=seasonMeta[eventSeason],remote=remoteConfig.event;
+ $('eventStatus').textContent=remote?.title||meta.title;
+ $('eventDecor').textContent=meta.decor;
+ $('eventDescription').textContent=remote?.description||meta.desc+'。全15ステージをクリアしてイベント限定スキンを獲得！';
+ $('eventBanner').textContent=(remote?.active===false)?'イベントテーマをプレビュー':'🌸 期間限定イベント開催中！';
+}
+function setSeason(season){if(!seasonMeta[season])return;eventSeason=season;renderEventPanel();drawEventBackdrop()}
+function drawEventBackdrop(){
+ // Seasonal accents are rendered by the game canvas in draw().
+}
+function openEvent(){renderEventPanel();setOverlay('event')}
+function launchEvent(){eventMode=true;eventIndex=1;testingEditor=false;startStage()}
+function finishEvent(){
+ if(eventMode&&eventIndex>=15){eventMode=false;eventCompleted=true;const key='eventSkin_'+eventSeason;if(!saved.skins.includes(key))saved.skins.push(key);saved.skin=key;persist();applySkin();$('clearText').textContent='イベント全15ステージ制覇！ 限定スキンを獲得しました！';$('clearNext').textContent='イベント限定スキン：'+seasonMeta[eventSeason].title; $('nextBtn').textContent='イベント画面へ';$('nextBtn').onclick=()=>{eventMode=false;showTitle()};}
+}
+function editorOpen(){testingEditor=false;renderEditor();setOverlay('editor')}
+function renderEditor(){
+ const c=$('editorCanvas'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.fillStyle='#070d27';g.fillRect(0,0,c.width,c.height);
+ g.strokeStyle='#26385f';for(let x=0;x<c.width;x+=30){g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.stroke()}for(let y=0;y<c.height;y+=30){g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke()}
+ editorStage.layout.forEach(([lv,x,y])=>{g.fillStyle=['','#aeb8ca','#2d9ee9','#d7a56b','#ffd86d'][lv];g.beginPath();g.arc(x,y-150, [0,14,22,31,39][lv],0,TAU);g.fill()});
+ editorStage.walls.forEach(w=>{g.fillStyle='#7ef4ff';g.fillRect(w.x,w.y-150,w.w,w.h)});
+ editorStage.portals.forEach(p=>{g.strokeStyle='#d6a2ff';g.lineWidth=4;g.beginPath();g.arc(p.x,p.y-150,p.r,0,TAU);g.stroke()});
+ editorStage.wells.forEach(w=>{g.strokeStyle='#ff9ce6';g.lineWidth=3;g.beginPath();g.arc(w.x,w.y-150,20,0,TAU);g.stroke()});
+ $('editorStatus').textContent='選択ツール：'+({1:'惑星 Lv1',2:'惑星 Lv2',3:'惑星 Lv3',4:'惑星 Lv4',wall:'反射壁',portal:'ワープホール',well:'重力井戸',erase:'削除'}[editorTool]);
+}
+function editorPlace(ev){
+ const r=$('editorCanvas').getBoundingClientRect(),x=(ev.clientX-r.left)*450/r.width,y=(ev.clientY-r.top)*500/r.height+150;
+ const near=(arr,fn)=>{let i=arr.findIndex(o=>fn(o)&&Math.hypot((o.x||o[1])-x,(o.y||o[2])-y)<35);if(i>=0)arr.splice(i,1)};
+ if(editorTool==='erase'){near(editorStage.layout,o=>true);near(editorStage.walls,o=>true);near(editorStage.portals,o=>true);near(editorStage.wells,o=>true)}
+ else if(['1','2','3','4'].includes(editorTool))editorStage.layout.push([Number(editorTool),x,y]);
+ else if(editorTool==='wall')editorStage.walls.push({x:x-12,y:y,w:24,h:85});
+ else if(editorTool==='portal'){editorStage.portals.push({x,y,r:23});if(editorStage.portals.length>2)editorStage.portals.shift()}
+ else if(editorTool==='well')editorStage.wells.push({x,y,r:12,strength:900});
+ renderEditor()
+}
+function exportEditorJSON(){
+ editorStage.moves=Math.max(1,Math.min(30,Number($('edMoves').value)||5));
+ const goal=$('edGoal').value;editorStage.kind=goal==='blackhole'?'blackhole':'level';if(goal!=='blackhole')editorStage.lv=Number(goal);editorStage.goal=goal==='blackhole'?'ブラックホールを作ろう！':`レベル${goal}の惑星を作ろう！`;editorStage.par=Math.max(1,editorStage.moves-2);
+ return JSON.stringify(editorStage)
+}
+async function copyEditorJSON(){const str=exportEditorJSON();try{await navigator.clipboard.writeText(str);$('editorStatus').textContent='JSONをクリップボードにコピーしました'}catch(e){const ta=document.createElement('textarea');ta.value=str;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('editorStatus').textContent='JSONをコピーしました'}}
+function testEditorStage(){exportEditorJSON();testingEditor=true;eventMode=false;stageNo=999;editorReturn=true;startStage()}
+
+$('playBtn').onclick=showSelect; $('langBtn').onclick=()=>{const langs=['en','ja','es','pt','ko','zh'];setGameLanguage(langs[(langs.indexOf(gameLang)+1)%langs.length]);};
+ $('eventBanner').onclick=openEvent;$('eventBack').onclick=showTitle;$('eventPlay').onclick=launchEvent;
+ document.querySelectorAll('.seasonPick').forEach(b=>b.onclick=()=>setSeason(b.dataset.season));
+ document.querySelectorAll('#editorTools button').forEach(b=>b.onclick=()=>{editorTool=b.dataset.tool;renderEditor()});
+ $('editorCanvas').addEventListener('pointerdown',editorPlace);$('editorTest').onclick=testEditorStage;$('editorCopy').onclick=copyEditorJSON;$('editorBack').onclick=showTitle;
+ let logoTaps=0,logoTimer=null;$('titlePanel').querySelector('h1').addEventListener('click',()=>{logoTaps++;clearTimeout(logoTimer);logoTimer=setTimeout(()=>logoTaps=0,1300);if(logoTaps>=5){logoTaps=0;editorOpen()}});
+ $('skinBtn').onclick=openSkins;$('skinBack').onclick=showTitle;$('reviveBtn').onclick=useRevive;$('hintBtn').onclick=requestHint;$('backTitle').onclick=showTitle;$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()};$('againBtn').onclick=startStage;$('selectAfter').onclick=showSelect;$('selectFail').onclick=showSelect;$('retry').onclick=()=>{if(running)startStage()};$('retry').addEventListener('pointerdown',e=>e.stopPropagation());
+initStars();applySkin();showTitle();setGameLanguage(gameLang);loadRemoteConfig();requestAnimationFrame(frame);
+})();
+</script></body></html>
