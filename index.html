@@ -380,7 +380,7 @@ async function copyEditorJSON(){const str=exportEditorJSON();try{await navigator
 function testEditorStage(){exportEditorJSON();testingEditor=true;eventMode=false;stageNo=999;editorReturn=true;startStage()}
 
 window.__cosmicDiagMark?.('reached main button registration');
-$('playBtn').onclick=()=>{startBgm();showSelect()}; $('langBtn').onclick=()=>{const langs=['en','ja','es','pt','ko','zh'];setGameLanguage(langs[(langs.indexOf(gameLang)+1)%langs.length]);};
+$('playBtn').onclick=()=>{window.__cosmicDiagMark?.('PLAY handler entered');try{startBgm();window.__cosmicDiagMark?.('startBgm completed');showSelect();window.__cosmicDiagMark?.('showSelect completed; overlay='+$('overlay').className+' selectPanel='+$('selectPanel').style.display)}catch(err){window.__cosmicDiagMark?.('PLAY ERROR: '+(err&&err.stack?err.stack:err));}}; $('langBtn').onclick=()=>{const langs=['en','ja','es','pt','ko','zh'];setGameLanguage(langs[(langs.indexOf(gameLang)+1)%langs.length]);};
  $('eventBanner').onclick=openEvent;$('eventBack').onclick=showTitle;$('eventPlay').onclick=launchEvent;
  document.querySelectorAll('.seasonPick').forEach(b=>b.onclick=()=>setSeason(b.dataset.season));
  document.querySelectorAll('#editorTools button').forEach(b=>b.onclick=()=>{editorTool=b.dataset.tool;renderEditor()});
