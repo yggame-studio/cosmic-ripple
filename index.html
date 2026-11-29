@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -39,7 +39,7 @@ html[data-skin="japan"] .panel{background:linear-gradient(145deg,#292016f5,#0c09
 html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
 
 #musicToggle{position:absolute;z-index:12;top:max(88px,calc(env(safe-area-inset-top) + 78px));right:10px;border:1px solid #8eeaff99;border-radius:999px;padding:8px 11px;background:#101b39e8;color:#e8faff;font-size:11px;font-weight:900;box-shadow:0 0 16px #63dfff33}
-#musicToggle:active{transform:scale(.96)}
+#musicToggle.in-game{top:142px;left:10px;right:auto}#musicToggle:active{transform:scale(.96)}
 </style>
 <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
@@ -48,7 +48,7 @@ html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
 <button id="musicToggle" type="button" aria-label="Toggle background music">♫ BGM ON</button>
 <audio id="bgm" src="cosmic_ripple_dopamine_rush.mp3" loop preload="auto"></audio>
 <div id="gameHud" style="display:none">
- <div class="hud"><div><div class="stage" id="stage">STAGE 1</div><div class="goal" id="goal"></div></div><div style="display:flex;gap:6px;align-items:flex-start"><div class="moves" id="moves">2<small>MOVES</small></div><button id="retry" aria-label="ステージをやり直す">↺</button></div></div>
+ <div class="hud"><div><div class="stage" id="stage">STAGE 1</div><div class="goal" id="goal"></div></div><div style="display:flex;gap:6px;align-items:flex-start"><div class="moves" id="moves">2<small>MOVES</small></div><div style="display:flex;flex-direction:column;gap:4px;align-items:center"><button id="hintBtn" class="hudAction" type="button" aria-label="Request a hint">💡 Hint</button><button id="retry" aria-label="Retry stage">↺</button></div></div></div>
  <div id="status"></div><div id="score">COSMIC SCORE 0</div><div id="chain"></div>
  <div id="guide"><span class="key"><i class="dot blue"></i>Tap: Push</span><span class="key"><i class="dot orange"></i>Hold: Pull</span></div>
 </div>
@@ -62,23 +62,56 @@ html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
  <div class="panel" id="clearPanel"><h1>STAGE CLEAR!!</h1><div class="stars" id="starRank">★★★</div><p id="clearText">Brilliant gravity control!</p><div class="score" id="clearScore">0</div><p id="clearNext"></p><button class="play" id="nextBtn">NEXT STAGE</button><br><button class="secondary" id="selectAfter">STAGE SELECT</button></div>
  <div class="panel" id="failPanel"><h1>OUT OF<br>MOVES</h1><p>Out of moves! Try this stage again.</p><div class="score" id="failScore">0</div><button class="play" id="reviveBtn">🎬 Watch an ad to revive with +2 moves!</button><br><button class="secondary" id="againBtn">RETRY STAGE</button><br><button class="secondary" id="selectFail">STAGE SELECT</button></div>
 </div></div>
+
+<!-- DIAGNOSTIC ONLY: visible runtime checkpoints; does not alter game logic. -->
+<div id="cosmicDiag" style="position:fixed;z-index:9999;left:5px;right:5px;bottom:5px;max-height:28vh;overflow:auto;padding:7px 9px;border:1px solid #8eeaff;background:rgba(0,0,0,.88);color:#bff7ff;font:10px/1.45 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none">DIAG: starting…</div>
+<script>
+(()=>{
+ const box=document.getElementById('cosmicDiag');
+ const lines=[];
+ const paint=()=>{if(box)box.textContent='COSMIC RIPPLE DIAGNOSTICS\n'+lines.slice(-9).join('\n')};
+ window.__cosmicDiagMark=(label)=>{lines.push('✓ '+label);paint()};
+ window.addEventListener('error',e=>{lines.push('✖ ERROR: '+(e.message||'unknown')+' @ '+(e.filename||'')+':'+(e.lineno||'?')+':'+(e.colno||'?'));paint()});
+ window.addEventListener('unhandledrejection',e=>{let r=e.reason;lines.push('✖ PROMISE: '+(r&&r.message?r.message:String(r)));paint()});
+ window.addEventListener('click',e=>{let b=e.target&&e.target.closest?e.target.closest('button'):null;if(b) {lines.push('• CLICK: '+(b.id||b.textContent.trim().slice(0,24)));paint()}},true);
+ window.addEventListener('pointerdown',e=>{let b=e.target&&e.target.closest?e.target.closest('button'):null;if(b){lines.push('• POINTER: '+(b.id||b.textContent.trim().slice(0,24)));paint()}},true);
+ window.__cosmicDiagState={frames:0,draws:0,updates:0,last:'waiting'};
+ window.__cosmicDiagMark('diagnostic monitor ready');
+})();
+</script>
 <script>
 (()=>{
 'use strict';
+window.__cosmicDiagMark?.("main script entered");
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=450,H=800,TAU=Math.PI*2,$=id=>document.getElementById(id);
-const crazySdkReady=(async()=>{try{if(window.CrazyGames?.SDK){await window.CrazyGames.SDK.init();return true}}catch(e){console.info('CrazyGames SDK unavailable',e)}return false})();
+// Safely access storage: file:// and restricted browser contexts may throw SecurityError.
+function safeStorageGet(key,fallback=null){try{const value=localStorage.getItem(key);return value===null?fallback:value}catch(e){return fallback}}
+function safeStorageSet(key,value){try{localStorage.setItem(key,value);return true}catch(e){return false}}
+// SDK calls are enabled only on CrazyGames and local development hosts.
+const sdkEnvironmentEnabled=(()=>{const host=location.hostname.toLowerCase();return host==='localhost'||host==='127.0.0.1'||host==='::1'||host==='[::1]'||host==='crazygames.com'||host.endsWith('.crazygames.com')})();
+const crazySdkReady=(async()=>{if(!sdkEnvironmentEnabled)return false;try{if(window.CrazyGames?.SDK){await window.CrazyGames.SDK.init();return true}}catch(e){console.info('CrazyGames SDK unavailable',e)}return false})();
+window.__cosmicDiagMark?.('SDK environment check passed');
 cv.width=W;cv.height=H;
 const bgm=$('bgm'),musicToggle=$('musicToggle');
-let musicEnabled=localStorage.getItem('cosmicRippleMusic')!=='off';
+let musicEnabled=safeStorageGet('cosmicRippleMusic')!=='off';
+let portalMuted=false,adMuted=false,gameplayReported=false;
 bgm.volume=0.38;
+function audioIsMuted(){return portalMuted||adMuted;}
 function updateMusicButton(){musicToggle.textContent=musicEnabled?'♫ BGM ON':'♫ BGM OFF';musicToggle.setAttribute('aria-pressed',String(musicEnabled));}
-function startBgm(){if(!musicEnabled)return;const p=bgm.play();if(p&&p.catch)p.catch(()=>{});}
-musicToggle.addEventListener('click',()=>{musicEnabled=!musicEnabled;localStorage.setItem('cosmicRippleMusic',musicEnabled?'on':'off');if(musicEnabled)startBgm();else bgm.pause();updateMusicButton();});
-updateMusicButton();
+function syncAudio(){if(audioIsMuted()||!musicEnabled){bgm.pause();if(audio&&audio.state==='running')audio.suspend().catch(()=>{});}else{startBgm();if(audio&&audio.state==='suspended')audio.resume().catch(()=>{});}}
+function startBgm(){if(!musicEnabled||audioIsMuted())return;const p=bgm.play();if(p&&p.catch)p.catch(()=>{});}
+function setMusicPlacement(inGame){musicToggle.classList.toggle('in-game',!!inGame);}
+function sdkGame(){return window.CrazyGames?.SDK?.game||null;}
+function reportGameplay(active){if(!sdkEnvironmentEnabled||gameplayReported===active)return;gameplayReported=active;Promise.resolve(crazySdkReady).then(ready=>{const game=sdkGame();if(!ready||!game)return;try{if(active)game.gameplayStart();else game.gameplayStop();}catch(e){console.info('CrazyGames gameplay event unavailable',e);}});}
+function applyPortalSettings(settings){portalMuted=!!settings?.muteAudio;syncAudio();}
+function bindCrazyGamesSettings(){Promise.resolve(crazySdkReady).then(ready=>{if(!ready)return;const game=sdkGame();if(!game)return;try{applyPortalSettings(game.settings||{});if(typeof game.addSettingsChangeListener==='function')game.addSettingsChangeListener(applyPortalSettings);}catch(e){console.info('CrazyGames settings listener unavailable',e);}});}
+musicToggle.addEventListener('click',()=>{musicEnabled=!musicEnabled;safeStorageSet('cosmicRippleMusic',musicEnabled?'on':'off');syncAudio();updateMusicButton();});
+updateMusicButton();setMusicPlacement(false);bindCrazyGamesSettings();
+window.__cosmicDiagMark?.('BGM setup and BGM button handler registered');
 const SAVE_KEY='cosmicRippleProgress_v4';
 let saved={unlocked:1,stars:{},skins:['cosmic'],skin:'cosmic',revives:{}};
-try{const raw=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(raw&&typeof raw==='object'){saved.unlocked=Math.max(1,Math.min(100,Number(raw.unlocked)||1));saved.stars=raw.stars&&typeof raw.stars==='object'?raw.stars:{};saved.skins=Array.isArray(raw.skins)?raw.skins:['cosmic'];if(!saved.skins.includes('cosmic'))saved.skins.unshift('cosmic');saved.skin=['cosmic','neon','sweets','japan','eventSkin_spring','eventSkin_summer','eventSkin_autumn','eventSkin_winter'].includes(raw.skin)?raw.skin:'cosmic';saved.revives=raw.revives&&typeof raw.revives==='object'?raw.revives:{}}}catch(e){}
-function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(saved))}catch(e){}}
+try{const raw=JSON.parse(safeStorageGet(SAVE_KEY,'null'));if(raw&&typeof raw==='object'){saved.unlocked=Math.max(1,Math.min(100,Number(raw.unlocked)||1));saved.stars=raw.stars&&typeof raw.stars==='object'?raw.stars:{};saved.skins=Array.isArray(raw.skins)?raw.skins:['cosmic'];if(!saved.skins.includes('cosmic'))saved.skins.unshift('cosmic');saved.skin=['cosmic','neon','sweets','japan','eventSkin_spring','eventSkin_summer','eventSkin_autumn','eventSkin_winter'].includes(raw.skin)?raw.skin:'cosmic';saved.revives=raw.revives&&typeof raw.revives==='object'?raw.revives:{}}}catch(e){}
+function persist(){safeStorageSet(SAVE_KEY,JSON.stringify(saved))}
 let bodies=[],waves=[],particles=[],stars=[],holes=[],walls=[],portals=[],wells=[],score=0,stageNo=1,moves=2,initialMoves=2,running=false,ended=false;
 let pointer=null,preview=null,pressAt=0,last=0,clock=0,lock=0,shake=0,stageBlackholes=0,audio=null;
 const radius=[0,14,22,31,39],planetColors=['','#aeb8ca','#2d9ee9','#d7a56b','#ffd86d'];
@@ -124,7 +157,7 @@ function generatedStage(n){
 const data=n=>n<=30?baseData(n):(generatedStage(n));
 
 function rng(a,b){return a+Math.random()*(b-a)}
-function sound(f=440,d=.12,type='sine',vol=.035){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),v=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,audio.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*.55),audio.currentTime+d);v.gain.setValueAtTime(vol,audio.currentTime);v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.connect(v);v.connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
+function sound(f=440,d=.12,type='sine',vol=.035){if(audioIsMuted())return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),v=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,audio.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*.55),audio.currentTime+d);v.gain.setValueAtTime(vol,audio.currentTime);v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.connect(v);v.connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
 function fanfare(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>sound(f,.32,'sine',.06),i*105))}
 function makeBody(level,x,y,vx=0,vy=0){return{level,x,y,vx,vy,r:radius[level],alive:true,portalWait:0}}
 function burst(x,y,color,n=14,power=2){for(let i=0;i<n;i++){let a=rng(0,TAU),v=rng(.5,power);particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rng(.35,.95),r:rng(1,3),color})}}
@@ -133,35 +166,71 @@ function saveStars(n){let old=Number(saved.stars[n]||0);if(starsEarned>old)saved
 let starsEarned=0;
 function updateHUD(){$('stage').textContent=eventMode?({en:'EVENT',ja:'イベント',es:'EVENTO',pt:'EVENTO',ko:'이벤트',zh:'活动'}[gameLang])+' '+eventIndex+'/15':testingEditor?({en:'EDITOR TEST',ja:'エディターテスト',es:'PRUEBA DEL EDITOR',pt:'TESTE DO EDITOR',ko:'편집기 테스트',zh:'编辑器测试'}[gameLang]):({en:'STAGE',ja:'ステージ',es:'NIVEL',pt:'FASE',ko:'스테이지',zh:'关卡'}[gameLang])+' '+stageNo;$('goal').textContent=goalEN(currentStageData().goal,stageNo);$('moves').innerHTML=moves+'<small>'+T('moves')+'</small>';$('score').textContent=T('score')+'　'+score.toLocaleString()}
 function setOverlay(mode){$('overlay').className='active '+mode}
-function showTitle(){testingEditor=false;eventMode=false;running=false;pointer=null;preview=null;$('gameHud').style.display='none';const ov=$('overlay');ov.className='active';for(const id of ['titlePanel','selectPanel','gamePanel','clearPanel','failPanel','skinPanel','adPanel','eventPanel','editorPanel'])$(id).style.display='';$('titlePanel').style.display='block';$('selectPanel').style.display='none';$('clearPanel').style.display='none';$('failPanel').style.display='none';$('skinPanel').style.display='none';$('adPanel').style.display='none';$('eventPanel').style.display='none';$('editorPanel').style.display='none';}
-function showSelect(){testingEditor=false;eventMode=false;running=false;$('gameHud').style.display='none';renderStageGrid();setOverlay('select')}
+function showTitle(){reportGameplay(false);setMusicPlacement(false);testingEditor=false;eventMode=false;running=false;pointer=null;preview=null;$('gameHud').style.display='none';const ov=$('overlay');ov.className='active';for(const id of ['titlePanel','selectPanel','gamePanel','clearPanel','failPanel','skinPanel','adPanel','eventPanel','editorPanel'])$(id).style.display='';$('titlePanel').style.display='block';$('selectPanel').style.display='none';$('clearPanel').style.display='none';$('failPanel').style.display='none';$('skinPanel').style.display='none';$('adPanel').style.display='none';$('eventPanel').style.display='none';$('editorPanel').style.display='none';}
+function showSelect(){reportGameplay(false);setMusicPlacement(false);testingEditor=false;eventMode=false;running=false;$('gameHud').style.display='none';renderStageGrid();setOverlay('select')}
 function renderStageGrid(){let grid=$('stageGrid');grid.innerHTML='';let cleared=Object.keys(saved.stars).filter(k=>Number(saved.stars[k])>0).length;const maxStage=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite));$('progressText').textContent=`${T('progress')}　${cleared} / ${maxStage}　　${T('unlocked')} STAGE ${saved.unlocked}`;for(let n=1;n<=maxStage;n++){let isRemote=!!remoteConfig.stages?.[String(n)];let locked=n>saved.unlocked&&!isRemote;let btn=document.createElement('button');btn.className='stageBtn'+(locked?' locked':'')+(saved.stars[n]?' done':'');btn.innerHTML=`<span>${n}</span><small>${saved.stars[n]?'★'.repeat(Number(saved.stars[n])):(isRemote?'NEW':'　')}</small>`;btn.disabled=locked;btn.addEventListener('click',()=>{stageNo=n;score=0;startStage()});grid.appendChild(btn)}}
-function startStage(){let d=currentStageData();bodies=d.layout.map(([lv,x,y])=>makeBody(lv,x,y));waves=[];particles=[];holes=[];walls=(d.walls||[]).map(w=>({...w}));portals=(d.portals||[]).map(p=>({...p,spin:0}));wells=(d.wells||[]).map(w=>({...w}));moves=initialMoves=d.moves;lock=0;stageBlackholes=0;ended=false;running=true;pointer=null;preview=null;clock=0;shake=0;$('gameHud').style.display='block';$('status').textContent='';$('overlay').className='game';updateHUD();last=performance.now()}
+function startStage(){let d=currentStageData();bodies=d.layout.map(([lv,x,y])=>makeBody(lv,x,y));waves=[];particles=[];holes=[];walls=(d.walls||[]).map(w=>({...w}));portals=(d.portals||[]).map(p=>({...p,spin:0}));wells=(d.wells||[]).map(w=>({...w}));moves=initialMoves=d.moves;lock=0;stageBlackholes=0;ended=false;running=true;pointer=null;preview=null;clock=0;shake=0;$('gameHud').style.display='block';$('status').textContent='';$('overlay').className='game';setMusicPlacement(true);reportGameplay(true);updateHUD();last=performance.now()}
 function emitWave(x,y,pull){if(!running||lock>0||moves<=0)return;moves--;const max=pull?155:190;waves.push({x,y,r:pull?max:4,max,life:.72,pull});for(const b of bodies){let dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy)||1;if(d>max)continue;let fall=1-d/max;let force=(pull?-1:1)*(pull?4.6:5.1)*fall;b.vx+=dx/d*force;b.vy+=dy/d*force}burst(x,y,pull?'#ff9b43':'#62eaff',18,2.8);sound(pull?155:310,.2,pull?'triangle':'sine',.05);lock=2;$('status').textContent=T('moving');updateHUD()}
 function makeHole(x,y){stageBlackholes++;holes.push({x,y,t:0,r:18});sound(75,.7,'sawtooth',.07);burst(x,y,'#b88aff',40,4.5)}
 function merge(a,b){if(!a.alive||!b.alive)return;let x=(a.x+b.x)/2,y=(a.y+b.y)/2;a.alive=b.alive=false;score+=100*a.level;burst(x,y,planetColors[Math.min(4,a.level+1)],24,3.4);sound(360+a.level*145,.2,'sine',.05);if(a.level===4&&b.level===4)makeHole(x,y);else bodies.push(makeBody(Math.min(4,a.level+1),x,y,(a.vx+b.vx)*.18,(a.vy+b.vy)*.18))}
 function objectiveMet(){let d=currentStageData();if(d.kind==='blackhole')return stageBlackholes>=1;return bodies.length===1&&bodies[0].level>=d.lv}
-function clearStage(){if(ended)return;ended=true;running=false;let used=initialMoves-moves;starsEarned=used<=currentStageData().par?3:used<=currentStageData().par+1?2:1;if(!eventMode&&!testingEditor)saveStars(stageNo);$('starRank').textContent='★'.repeat(starsEarned)+'☆'.repeat(3-starsEarned);$('clearText').textContent=gameLang==='ja'?`${used}手でクリア！ 残り${moves}手`:`Cleared in ${used} moves! ${moves} moves remaining.`;$('clearScore').textContent=score.toLocaleString();$('clearNext').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('nextUnlocked'):T('allClear');$('nextBtn').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('next'):T('select');setOverlay('clear');if(testingEditor){$('clearNext').textContent='Return to the editor to export JSON.';$('nextBtn').textContent='Back to Editor';$('nextBtn').onclick=()=>{testingEditor=false;editorOpen()}}else if(eventMode){$('clearNext').textContent=`Event ${eventIndex}/15 cleared!`;$('nextBtn').textContent=eventIndex<15?'Next Event Stage':'Claim Exclusive Skin';$('nextBtn').onclick=()=>{if(eventIndex<15){eventIndex++;startStage()}else finishEvent()}}else{$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()}}for(let i=0;i<95;i++)burst(rng(35,415),rng(170,670),['#fff','#75eaff','#c29aff','#ffcf78'][i%4],1,rng(1,4));fanfare()}
-function failStage(){if(ended)return;ended=true;running=false;$('reviveBtn').style.display=saved.revives[String(stageNo)]?'none':'inline-block';$('failScore').textContent=score.toLocaleString();$('status').textContent='';setOverlay('fail');sound(110,.6,'triangle',.06)}
+function clearStage(){if(ended)return;ended=true;running=false;reportGameplay(false);let used=initialMoves-moves;starsEarned=used<=currentStageData().par?3:used<=currentStageData().par+1?2:1;if(!eventMode&&!testingEditor)saveStars(stageNo);$('starRank').textContent='★'.repeat(starsEarned)+'☆'.repeat(3-starsEarned);$('clearText').textContent=gameLang==='ja'?`${used}手でクリア！ 残り${moves}手`:`Cleared in ${used} moves! ${moves} moves remaining.`;$('clearScore').textContent=score.toLocaleString();$('clearNext').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('nextUnlocked'):T('allClear');$('nextBtn').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('next'):T('select');setOverlay('clear');if(testingEditor){$('clearNext').textContent='Return to the editor to export JSON.';$('nextBtn').textContent='Back to Editor';$('nextBtn').onclick=()=>{testingEditor=false;editorOpen()}}else if(eventMode){$('clearNext').textContent=`Event ${eventIndex}/15 cleared!`;$('nextBtn').textContent=eventIndex<15?'Next Event Stage':'Claim Exclusive Skin';$('nextBtn').onclick=()=>{if(eventIndex<15){eventIndex++;startStage()}else finishEvent()}}else{$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()}}for(let i=0;i<95;i++)burst(rng(35,415),rng(170,670),['#fff','#75eaff','#c29aff','#ffcf78'][i%4],1,rng(1,4));fanfare()}
+function failStage(){if(ended)return;ended=true;running=false;reportGameplay(false);$('reviveBtn').style.display=saved.revives[String(stageNo)]?'none':'inline-block';$('failScore').textContent=score.toLocaleString();$('status').textContent='';setOverlay('fail');sound(110,.6,'triangle',.06)}
 
-let adTimer=null,adBusy=false,hintUntil=0,hintData=null;
+let adTimer=null,adBusy=false,adRequestPending=false,adWatchdog=null,hintUntil=0,hintData=null;
 async function showRewardAd(onRewardEarned){
- if(adBusy)return;
- adBusy=true;
- const resume=()=>{adBusy=false;if(musicEnabled)startBgm()};
+ if(adBusy||adRequestPending)return;
+ const wasPlaying=running&&!ended;
  try{
   const ready=await crazySdkReady;
-  if(!ready||!window.CrazyGames?.SDK?.ad){resume();$('status').textContent='Rewarded ads are available on CrazyGames.';return}
+  if(!sdkEnvironmentEnabled||!ready||!window.CrazyGames?.SDK?.ad){$('status').textContent=T('adUnavailable');return}
+  // Prevent duplicate requests while waiting for SDK callbacks. gameplayStop is paired
+  // with gameplayStart on every terminal path, including a missing-callback timeout.
+  adRequestPending=true;
+  if(wasPlaying)reportGameplay(false);
+  const clearAdAttempt=()=>{
+   if(adWatchdog!==null){clearTimeout(adWatchdog);adWatchdog=null;}
+   adRequestPending=false;adBusy=false;adMuted=false;syncAudio();
+  };
+  const resumeGameplay=()=>{if(wasPlaying&&running&&!ended)reportGameplay(true);};
+  const armAdWatchdog=(delay,message)=>{
+   if(adWatchdog!==null)clearTimeout(adWatchdog);
+   adWatchdog=setTimeout(()=>{
+    clearAdAttempt();resumeGameplay();$('status').textContent=message;
+    console.info('Rewarded ad callback timeout');
+   },delay);
+  };
+  // If no adStarted callback arrives, release the pending request. Once an ad starts,
+  // allow a longer window for adFinished/adError; neither timeout grants a reward.
+  armAdWatchdog(20000,T('adUnavailable'));
   window.CrazyGames.SDK.ad.requestAd('rewarded',{
-   adStarted:()=>{adBusy=true;if(typeof bgm!=='undefined')bgm.pause()},
-   adFinished:()=>{resume();if(typeof onRewardEarned==='function')onRewardEarned()},
-   adError:(error)=>{resume();$('status').textContent='Ad unavailable. No reward granted.';console.info('Rewarded ad error',error)}
+   adStarted:()=>{
+    if(!adRequestPending)return;
+    adBusy=true;adMuted=true;syncAudio();
+    armAdWatchdog(120000,T('adUnavailable'));
+   },
+   adFinished:()=>{
+    if(!adRequestPending)return;
+    clearAdAttempt();resumeGameplay();
+    if(typeof onRewardEarned==='function')onRewardEarned();
+   },
+   adError:(error)=>{
+    if(!adRequestPending)return;
+    clearAdAttempt();resumeGameplay();$('status').textContent='Ad unavailable. No reward granted.';
+    console.info('Rewarded ad error',error);
+   }
   });
- }catch(error){resume();$('status').textContent='Ad unavailable. No reward granted.';console.info('Rewarded ad request failed',error)}
+ }catch(error){
+  if(adWatchdog!==null){clearTimeout(adWatchdog);adWatchdog=null;}
+  adRequestPending=false;adBusy=false;adMuted=false;syncAudio();
+  if(wasPlaying&&running&&!ended)reportGameplay(true);
+  $('status').textContent='Ad unavailable. No reward granted.';
+  console.info('Rewarded ad request failed',error);
+ }
 }
 function useRevive(){
  const key=String(stageNo);if(saved.revives[key])return;
- showRewardAd(()=>{saved.revives[key]=true;persist();moves+=2;initialMoves+=2;ended=false;running=true;lock=0;$('overlay').className='game';$('status').textContent=T('continue');updateHUD();sound(660,.25,'sine',.06)})
+ showRewardAd(()=>{saved.revives[key]=true;persist();moves+=2;initialMoves+=2;ended=false;running=true;reportGameplay(true);lock=0;$('overlay').className='game';$('status').textContent=T('continue');updateHUD();sound(660,.25,'sine',.06)})
 }
 function nearestHint(){
  let best=null,dist=Infinity;
@@ -180,7 +249,7 @@ function renderSkins(){
  for(const id of Object.keys(skinNames)){const unlocked=saved.skins.includes(id),eventOnly=id.startsWith('eventSkin_'),row=document.createElement('div');row.className='skinChoice';
  const name=document.createElement('strong');name.textContent=skinNames[id]+(saved.skin===id?' ✓':'');const btn=document.createElement('button');btn.className='secondary';btn.textContent=unlocked?T('useSkin'):eventOnly?T('eventUnlock'):T('unlock');btn.disabled=eventOnly&&!unlocked;btn.onclick=()=>{if(unlocked){saved.skin=id;persist();applySkin();renderSkins()}else showRewardAd(()=>{if(!saved.skins.includes(id))saved.skins.push(id);saved.skin=id;persist();applySkin();renderSkins();setOverlay('skin')})};row.append(name,btn);box.appendChild(row)}
 }
-function openSkins(){renderSkins();setOverlay('skin')}
+function openSkins(){reportGameplay(false);setMusicPlacement(false);renderSkins();setOverlay('skin')}
 
 function collideWall(b,w){let cx=Math.max(w.x,Math.min(b.x,w.x+w.w)),cy=Math.max(w.y,Math.min(b.y,w.y+w.h)),dx=b.x-cx,dy=b.y-cy,d=Math.hypot(dx,dy);if(d>=b.r||d===0)return;let nx=dx/d,ny=dy/d,penetration=b.r-d;b.x+=nx*penetration;b.y+=ny*penetration;let dot=b.vx*nx+b.vy*ny;if(dot<0){b.vx-=1.72*dot*nx;b.vy-=1.72*dot*ny;sound(220,.06,'triangle',.018);burst(cx,cy,'#a8f6ff',5,1.3)}}
 function update(dt){clock+=dt;
@@ -215,30 +284,29 @@ function draw(){ctx.save();if(shake>.5)ctx.translate(rng(-shake,shake),rng(-shak
  if(hintData&&performance.now()<hintUntil){ctx.save();ctx.strokeStyle='#fff18a';ctx.shadowColor='#fff18a';ctx.shadowBlur=22;ctx.lineWidth=4;ctx.setLineDash([9,6]);ctx.beginPath();ctx.arc(hintData.x,hintData.y,54+Math.sin(clock*8)*7,0,TAU);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(hintData.a.x,hintData.a.y);ctx.lineTo(hintData.x,hintData.y);ctx.lineTo(hintData.b.x,hintData.b.y);ctx.stroke();ctx.restore()}else if(hintData){hintData=null}
  if(eventMode){ctx.save();ctx.globalAlpha=.28;ctx.font='26px serif';const deco=seasonMeta[eventSeason].decor.split(' ');for(let i=0;i<14;i++){ctx.fillText(deco[i%deco.length],(i*83+Math.floor(clock*8))%W,150+(i*67)%590)}ctx.restore()}
  for(const b of bodies)drawBody(b);for(const p of particles){ctx.globalAlpha=Math.max(0,p.life/.95);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill()}ctx.globalAlpha=1;let shade=ctx.createLinearGradient(0,0,0,165);shade.addColorStop(0,'#02040ddd');shade.addColorStop(1,'#02040d00');ctx.fillStyle=shade;ctx.fillRect(0,0,W,165);ctx.restore()}
-function frame(t){let dt=Math.min(.032,(t-last)/1000||.016);last=t;if(adBusy){clock+=dt}else if(running||particles.length){update(dt)}else{clock+=dt}draw();requestAnimationFrame(frame)}
+function frame(t){const d=window.__cosmicDiagState;d.frames++;let dt=Math.min(.032,(t-last)/1000||.016);last=t;try{if(adBusy){clock+=dt}else if(running||particles.length){update(dt);d.updates++}else{clock+=dt}draw();d.draws++;d.last='draw OK';}catch(err){d.last='ERROR '+(err&&err.message?err.message:String(err));window.__cosmicDiagMark(d.last+' @ frame '+d.frames);}try{ctx.save();ctx.fillStyle='#ff00ff';ctx.fillRect(5,5,12,12);ctx.restore();}catch(err){d.last='CANVAS ERROR '+(err&&err.message?err.message:String(err));window.__cosmicDiagMark(d.last);}if(d.frames%30===0){const r=cv.getBoundingClientRect();window.__cosmicDiagMark('frames '+d.frames+' | draws '+d.draws+' | updates '+d.updates+' | canvas '+cv.width+'x'+cv.height+' | display '+Math.round(r.width)+'x'+Math.round(r.height)+' | '+d.last);}requestAnimationFrame(frame)}
 function coords(e){let r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
 cv.addEventListener('pointerdown',e=>{if(!running||lock>0||moves<=0)return;let p=coords(e);if(p.y<155||p.y>730)return;pointer=p;preview=p;pressAt=performance.now();cv.setPointerCapture(e.pointerId);e.preventDefault()});
 cv.addEventListener('pointermove',e=>{if(pointer){preview=coords(e);e.preventDefault()}});
 cv.addEventListener('pointerup',e=>{if(!pointer)return;let p=coords(e),pull=performance.now()-pressAt>=200;pointer=null;preview=null;emitWave(p.x,p.y,pull);e.preventDefault()});
 cv.addEventListener('pointercancel',()=>{pointer=null;preview=null});
 
-// Remote operations: the app remains playable offline using deterministic built-in data.
-const REMOTE_CONFIG_URL='https://gist.githubusercontent.com/yasuhiroo84-cyber/0b61f7199190ae8937cb7979c4bd6d74/raw/b8dfbb487776e434607d1071f8ab2145850d096b/remote_config.json';
-let remoteConfig={stages:{},event:null},remoteReady=false;
+// All stages and seasonal events are built in; no external configuration fetch is required.
+let remoteConfig={stages:{},event:null},remoteReady=true;
 let eventSeason='spring',eventIndex=1,eventMode=false,eventCompleted=false,editorTool='1',editorStage={layout:[],walls:[],portals:[],wells:[],moves:5,par:2,kind:'blackhole'},editorReturn=false,testingEditor=false;
-let gameLang='en'; // CrazyGames submission default must always start in English
+let gameLang='en'; // English is the default; the six-language selector remains available
 const L={
- en:{tag:'Guide planets with push and pull waves',intro:'100 stages · 4 visual themes',skin:'🎨 Change Skin',event:'🌸 Limited-Time Event!',hint:'💡 Hint (Ad)',push:'Tap: Push',pull:'Hold: Pull',eventTitle:'SEASONAL EVENT',eventCount:'Limited-time · 15 stages',eventDesc:'Clear all 15 event stages to earn an exclusive skin!',spring:'Spring',summer:'Summer',autumn:'Autumn',winter:'Winter',playEvent:'Play Event',back:'Back',editor:'STAGE EDITOR',editorDesc:'Tap the board to place or remove the selected object',planet:'Planet',wall:'Reflector',portal:'Portal',well:'Gravity Well',erase:'Erase',test:'▶ Test This Layout',copy:'Copy JSON',skinTitle:'SKIN SELECT',skinDesc:'Watch an ad to permanently unlock a theme',ad:'🎬 AD PLAYING...',preparing:'Preparing your reward',select:'STAGE SELECT',title:'TITLE',clear:'STAGE CLEAR!!',praise:'Brilliant gravity control!',next:'NEXT STAGE',out:'OUT OF MOVES',fail:'Out of moves! Try this stage again.',revive:'🎬 Watch an ad to revive with +2 moves!',retry:'RETRY STAGE',moves:'MOVES',progress:'Progress',unlocked:'Unlocked',score:'COSMIC SCORE',moving:'MOVING...',continue:'+2 MOVES — CONTINUE',hintText:'HINT: Hold the center of the glowing ring!',noPair:'No matching planet pair found.',nextUnlocked:'Next stage unlocked!',allClear:'ALL STAGES COMPLETE!',useSkin:'Use This Skin',unlock:'🎬 Watch Ad to Unlock',eventUnlock:'Clear all 15 event stages to unlock'},
- ja:{tag:'押し出す波と引き寄せる波で惑星を導こう',intro:'全100ステージ・4つのビジュアルテーマ',skin:'🎨 Change Skin',event:'🌸 Limited-Time Event!',hint:'💡 Hint (Ad)',push:'Tap: Push',pull:'Hold: Pull',eventTitle:'期間限定イベント',eventCount:'Limited-time · 15 stages',eventDesc:'Clear all 15 event stages to earn an exclusive skin!',spring:'春',summer:'夏',autumn:'秋',winter:'冬',playEvent:'Play Event',back:'戻る',editor:'ステージエディター',editorDesc:'盤面をタップして選択中のオブジェクトを配置／削除',planet:'惑星',wall:'反射壁',portal:'ワープ',well:'重力井戸',erase:'削除',test:'▶ この配置をテスト',copy:'JSONをコピー',skinTitle:'スキン選択',skinDesc:'Watch an ad to permanently unlock a theme',ad:'🎬 AD PLAYING...',preparing:'Preparing your reward',select:'ステージ選択',title:'タイトル',clear:'ステージクリア!!',praise:'Brilliant gravity control!',next:'次のステージ',out:'手数切れ！',fail:'Out of moves! Try this stage again.',revive:'🎬 Watch an ad to revive with +2 moves!',retry:'ステージをやり直す',moves:'手数',progress:'進行状況',unlocked:'解放済み',score:'COSMIC SCORE',moving:'移動中...',continue:'続行！ +2手',hintText:'ヒント：光るリングの中央を長押し！',noPair:'同じレベルの惑星ペアがありません',nextUnlocked:'次のステージが解放されました',allClear:'全ステージ制覇！',useSkin:'このスキンを使う',unlock:'🎬 広告を見て解放',eventUnlock:'イベント15面クリアで獲得'}
+ en:{adUnavailable:'Ads are available in the CrazyGames version.',tag:'Guide planets with push and pull waves',intro:'100 stages · 4 visual themes',skin:'🎨 Change Skin',event:'🌸 Limited-Time Event!',hint:'💡 Hint (Ad)',push:'Tap: Push',pull:'Hold: Pull',eventTitle:'SEASONAL EVENT',eventCount:'Limited-time · 15 stages',eventDesc:'Clear all 15 event stages to earn an exclusive skin!',spring:'Spring',summer:'Summer',autumn:'Autumn',winter:'Winter',playEvent:'Play Event',back:'Back',editor:'STAGE EDITOR',editorDesc:'Tap the board to place or remove the selected object',planet:'Planet',wall:'Reflector',portal:'Portal',well:'Gravity Well',erase:'Erase',test:'▶ Test This Layout',copy:'Copy JSON',skinTitle:'SKIN SELECT',skinDesc:'Watch an ad to permanently unlock a theme',ad:'🎬 AD PLAYING...',preparing:'Preparing your reward',select:'STAGE SELECT',title:'TITLE',clear:'STAGE CLEAR!!',praise:'Brilliant gravity control!',next:'NEXT STAGE',out:'OUT OF MOVES',fail:'Out of moves! Try this stage again.',revive:'🎬 Watch an ad to revive with +2 moves!',retry:'RETRY STAGE',moves:'MOVES',progress:'Progress',unlocked:'Unlocked',score:'COSMIC SCORE',moving:'MOVING...',continue:'+2 MOVES — CONTINUE',hintText:'HINT: Hold the center of the glowing ring!',noPair:'No matching planet pair found.',nextUnlocked:'Next stage unlocked!',allClear:'ALL STAGES COMPLETE!',useSkin:'Use This Skin',unlock:'🎬 Watch Ad to Unlock',eventUnlock:'Clear all 15 event stages to unlock'},
+ ja:{adUnavailable:'広告はCrazyGames版で利用できます。',tag:'押し出す波と引き寄せる波で惑星を導こう',intro:'全100ステージ・4つのビジュアルテーマ',skin:'🎨 Change Skin',event:'🌸 Limited-Time Event!',hint:'💡 Hint (Ad)',push:'Tap: Push',pull:'Hold: Pull',eventTitle:'期間限定イベント',eventCount:'Limited-time · 15 stages',eventDesc:'Clear all 15 event stages to earn an exclusive skin!',spring:'春',summer:'夏',autumn:'秋',winter:'冬',playEvent:'Play Event',back:'戻る',editor:'ステージエディター',editorDesc:'盤面をタップして選択中のオブジェクトを配置／削除',planet:'惑星',wall:'反射壁',portal:'ワープ',well:'重力井戸',erase:'削除',test:'▶ この配置をテスト',copy:'JSONをコピー',skinTitle:'スキン選択',skinDesc:'Watch an ad to permanently unlock a theme',ad:'🎬 AD PLAYING...',preparing:'Preparing your reward',select:'ステージ選択',title:'タイトル',clear:'ステージクリア!!',praise:'Brilliant gravity control!',next:'次のステージ',out:'手数切れ！',fail:'Out of moves! Try this stage again.',revive:'🎬 Watch an ad to revive with +2 moves!',retry:'ステージをやり直す',moves:'手数',progress:'進行状況',unlocked:'解放済み',score:'COSMIC SCORE',moving:'移動中...',continue:'続行！ +2手',hintText:'ヒント：光るリングの中央を長押し！',noPair:'同じレベルの惑星ペアがありません',nextUnlocked:'次のステージが解放されました',allClear:'全ステージ制覇！',useSkin:'このスキンを使う',unlock:'🎬 広告を見て解放',eventUnlock:'イベント15面クリアで獲得'}
 ,
- es:{tag:'Guía los planetas con ondas de empuje y atracción',intro:'100 niveles · 4 temas visuales',skin:'🎨 Cambiar aspecto',event:'🌸 ¡Evento por tiempo limitado!',hint:'💡 Pista (anuncio)',push:'Tocar: Empujar',pull:'Mantener: Atraer',eventTitle:'EVENTO DE TEMPORADA',eventCount:'Tiempo limitado · 15 niveles',eventDesc:'¡Completa los 15 niveles del evento para conseguir un aspecto exclusivo!',spring:'Primavera',summer:'Verano',autumn:'Otoño',winter:'Invierno',playEvent:'Jugar evento',back:'Volver',editor:'EDITOR DE NIVELES',editorDesc:'Toca el tablero para colocar o quitar el objeto seleccionado',planet:'Planeta',wall:'Pared reflectante',portal:'Portal',well:'Pozo gravitatorio',erase:'Borrar',test:'▶ Probar diseño',copy:'Copiar JSON',skinTitle:'SELECCIÓN DE ASPECTO',skinDesc:'Mira un anuncio para desbloquear un tema permanentemente',ad:'🎬 ANUNCIO EN CURSO...',preparing:'Preparando tu recompensa',select:'SELECCIÓN DE NIVEL',title:'TÍTULO',clear:'¡NIVEL COMPLETADO!',praise:'¡Magnífico control de la gravedad!',next:'SIGUIENTE NIVEL',out:'SIN MOVIMIENTOS',fail:'¡No quedan movimientos! Inténtalo de nuevo.',revive:'🎬 Mira un anuncio y vuelve con +2 movimientos',retry:'REINTENTAR NIVEL',moves:'MOVIMIENTOS',progress:'Progreso',unlocked:'Desbloqueado',score:'PUNTUACIÓN CÓSMICA',moving:'EN MOVIMIENTO...',continue:'CONTINUAR: +2 MOVIMIENTOS',hintText:'PISTA: ¡Mantén pulsado el centro del anillo brillante!',noPair:'No hay planetas del mismo nivel para combinar.',nextUnlocked:'¡Siguiente nivel desbloqueado!',allClear:'¡TODOS LOS NIVELES COMPLETADOS!',useSkin:'Usar este aspecto',unlock:'🎬 Ver anuncio para desbloquear',eventUnlock:'Completa los 15 niveles del evento para desbloquear'},
- pt:{tag:'Guie os planetas com ondas de repulsão e atração',intro:'100 fases · 4 temas visuais',skin:'🎨 Mudar visual',event:'🌸 Evento por tempo limitado!',hint:'💡 Dica (anúncio)',push:'Toque: Empurrar',pull:'Segure: Atrair',eventTitle:'EVENTO DE TEMPORADA',eventCount:'Tempo limitado · 15 fases',eventDesc:'Complete as 15 fases do evento para ganhar um visual exclusivo!',spring:'Primavera',summer:'Verão',autumn:'Outono',winter:'Inverno',playEvent:'Jogar evento',back:'Voltar',editor:'EDITOR DE FASES',editorDesc:'Toque no tabuleiro para colocar ou remover o objeto selecionado',planet:'Planeta',wall:'Parede refletora',portal:'Portal',well:'Poço gravitacional',erase:'Apagar',test:'▶ Testar layout',copy:'Copiar JSON',skinTitle:'SELEÇÃO DE VISUAL',skinDesc:'Assista a um anúncio para desbloquear um tema permanentemente',ad:'🎬 ANÚNCIO EM EXIBIÇÃO...',preparing:'Preparando sua recompensa',select:'SELEÇÃO DE FASE',title:'INÍCIO',clear:'FASE CONCLUÍDA!!',praise:'Excelente controle da gravidade!',next:'PRÓXIMA FASE',out:'SEM MOVIMENTOS',fail:'Acabaram os movimentos! Tente novamente.',revive:'🎬 Assista a um anúncio e ganhe +2 movimentos!',retry:'TENTAR NOVAMENTE',moves:'MOVIMENTOS',progress:'Progresso',unlocked:'Desbloqueadas',score:'PONTUAÇÃO CÓSMICA',moving:'EM MOVIMENTO...',continue:'CONTINUAR: +2 MOVIMENTOS',hintText:'DICA: Segure o centro do anel brilhante!',noPair:'Não há planetas do mesmo nível para combinar.',nextUnlocked:'Próxima fase desbloqueada!',allClear:'TODAS AS FASES CONCLUÍDAS!',useSkin:'Usar este visual',unlock:'🎬 Assistir anúncio para desbloquear',eventUnlock:'Complete as 15 fases do evento para desbloquear'},
- ko:{tag:'밀어내기와 끌어당기기 파동으로 행성을 이끄세요',intro:'100개 스테이지 · 4가지 비주얼 테마',skin:'🎨 스킨 변경',event:'🌸 기간 한정 이벤트!',hint:'💡 힌트 (광고)',push:'탭: 밀어내기',pull:'길게 누르기: 끌어당기기',eventTitle:'시즌 이벤트',eventCount:'기간 한정 · 15개 스테이지',eventDesc:'이벤트 스테이지 15개를 모두 클리어하고 한정 스킨을 획득하세요!',spring:'봄',summer:'여름',autumn:'가을',winter:'겨울',playEvent:'이벤트 플레이',back:'뒤로',editor:'스테이지 편집기',editorDesc:'보드를 탭해 선택한 오브젝트를 배치하거나 삭제하세요',planet:'행성',wall:'반사 벽',portal:'포털',well:'중력 우물',erase:'삭제',test:'▶ 배치 테스트',copy:'JSON 복사',skinTitle:'스킨 선택',skinDesc:'광고를 보고 테마를 영구 해제하세요',ad:'🎬 광고 재생 중...',preparing:'보상을 준비하고 있습니다',select:'스테이지 선택',title:'타이틀',clear:'스테이지 클리어!!',praise:'훌륭한 중력 조작!',next:'다음 스테이지',out:'이동 횟수 초과',fail:'이동 횟수가 부족합니다. 다시 도전하세요.',revive:'🎬 광고를 보고 이동 횟수 +2로 부활!',retry:'스테이지 재시도',moves:'이동 횟수',progress:'진행 상황',unlocked:'해제됨',score:'코스믹 점수',moving:'이동 중...',continue:'계속하기! 이동 횟수 +2',hintText:'힌트: 빛나는 링의 중앙을 길게 누르세요!',noPair:'합칠 수 있는 같은 레벨의 행성이 없습니다.',nextUnlocked:'다음 스테이지가 해제되었습니다!',allClear:'모든 스테이지 완료!',useSkin:'이 스킨 사용',unlock:'🎬 광고를 보고 해제',eventUnlock:'이벤트 15개 스테이지를 클리어해 해제'},
- zh:{tag:'用排斥波和吸引波引导行星',intro:'100个关卡 · 4种视觉主题',skin:'🎨 更换皮肤',event:'🌸 限时活动！',hint:'💡 提示（广告）',push:'轻点：推开',pull:'长按：吸引',eventTitle:'季节活动',eventCount:'限时活动 · 15个关卡',eventDesc:'通关全部15个活动关卡，获得限定皮肤！',spring:'春季',summer:'夏季',autumn:'秋季',winter:'冬季',playEvent:'参加活动',back:'返回',editor:'关卡编辑器',editorDesc:'点击棋盘放置或删除当前选中的物体',planet:'行星',wall:'反射墙',portal:'传送门',well:'引力井',erase:'删除',test:'▶ 测试当前布局',copy:'复制 JSON',skinTitle:'选择皮肤',skinDesc:'观看广告即可永久解锁主题',ad:'🎬 广告播放中...',preparing:'正在准备奖励',select:'选择关卡',title:'标题',clear:'关卡完成！',praise:'引力控制得非常出色！',next:'下一关',out:'步数用尽',fail:'步数用完了！请重新挑战本关。',revive:'🎬 观看广告，增加2步并继续！',retry:'重试本关',moves:'步数',progress:'进度',unlocked:'已解锁',score:'宇宙分数',moving:'移动中...',continue:'继续！+2步',hintText:'提示：长按发光圆环的中心！',noPair:'没有可以合并的同级行星。',nextUnlocked:'下一关已解锁！',allClear:'全部关卡完成！',useSkin:'使用此皮肤',unlock:'🎬 观看广告解锁',eventUnlock:'通关全部15个活动关卡即可解锁'}
+ es:{adUnavailable:'Los anuncios están disponibles en la versión de CrazyGames.',tag:'Guía los planetas con ondas de empuje y atracción',intro:'100 niveles · 4 temas visuales',skin:'🎨 Cambiar aspecto',event:'🌸 ¡Evento por tiempo limitado!',hint:'💡 Pista (anuncio)',push:'Tocar: Empujar',pull:'Mantener: Atraer',eventTitle:'EVENTO DE TEMPORADA',eventCount:'Tiempo limitado · 15 niveles',eventDesc:'¡Completa los 15 niveles del evento para conseguir un aspecto exclusivo!',spring:'Primavera',summer:'Verano',autumn:'Otoño',winter:'Invierno',playEvent:'Jugar evento',back:'Volver',editor:'EDITOR DE NIVELES',editorDesc:'Toca el tablero para colocar o quitar el objeto seleccionado',planet:'Planeta',wall:'Pared reflectante',portal:'Portal',well:'Pozo gravitatorio',erase:'Borrar',test:'▶ Probar diseño',copy:'Copiar JSON',skinTitle:'SELECCIÓN DE ASPECTO',skinDesc:'Mira un anuncio para desbloquear un tema permanentemente',ad:'🎬 ANUNCIO EN CURSO...',preparing:'Preparando tu recompensa',select:'SELECCIÓN DE NIVEL',title:'TÍTULO',clear:'¡NIVEL COMPLETADO!',praise:'¡Magnífico control de la gravedad!',next:'SIGUIENTE NIVEL',out:'SIN MOVIMIENTOS',fail:'¡No quedan movimientos! Inténtalo de nuevo.',revive:'🎬 Mira un anuncio y vuelve con +2 movimientos',retry:'REINTENTAR NIVEL',moves:'MOVIMIENTOS',progress:'Progreso',unlocked:'Desbloqueado',score:'PUNTUACIÓN CÓSMICA',moving:'EN MOVIMIENTO...',continue:'CONTINUAR: +2 MOVIMIENTOS',hintText:'PISTA: ¡Mantén pulsado el centro del anillo brillante!',noPair:'No hay planetas del mismo nivel para combinar.',nextUnlocked:'¡Siguiente nivel desbloqueado!',allClear:'¡TODOS LOS NIVELES COMPLETADOS!',useSkin:'Usar este aspecto',unlock:'🎬 Ver anuncio para desbloquear',eventUnlock:'Completa los 15 niveles del evento para desbloquear'},
+ pt:{adUnavailable:'Os anúncios estão disponíveis na versão do CrazyGames.',tag:'Guie os planetas com ondas de repulsão e atração',intro:'100 fases · 4 temas visuais',skin:'🎨 Mudar visual',event:'🌸 Evento por tempo limitado!',hint:'💡 Dica (anúncio)',push:'Toque: Empurrar',pull:'Segure: Atrair',eventTitle:'EVENTO DE TEMPORADA',eventCount:'Tempo limitado · 15 fases',eventDesc:'Complete as 15 fases do evento para ganhar um visual exclusivo!',spring:'Primavera',summer:'Verão',autumn:'Outono',winter:'Inverno',playEvent:'Jogar evento',back:'Voltar',editor:'EDITOR DE FASES',editorDesc:'Toque no tabuleiro para colocar ou remover o objeto selecionado',planet:'Planeta',wall:'Parede refletora',portal:'Portal',well:'Poço gravitacional',erase:'Apagar',test:'▶ Testar layout',copy:'Copiar JSON',skinTitle:'SELEÇÃO DE VISUAL',skinDesc:'Assista a um anúncio para desbloquear um tema permanentemente',ad:'🎬 ANÚNCIO EM EXIBIÇÃO...',preparing:'Preparando sua recompensa',select:'SELEÇÃO DE FASE',title:'INÍCIO',clear:'FASE CONCLUÍDA!!',praise:'Excelente controle da gravidade!',next:'PRÓXIMA FASE',out:'SEM MOVIMENTOS',fail:'Acabaram os movimentos! Tente novamente.',revive:'🎬 Assista a um anúncio e ganhe +2 movimentos!',retry:'TENTAR NOVAMENTE',moves:'MOVIMENTOS',progress:'Progresso',unlocked:'Desbloqueadas',score:'PONTUAÇÃO CÓSMICA',moving:'EM MOVIMENTO...',continue:'CONTINUAR: +2 MOVIMENTOS',hintText:'DICA: Segure o centro do anel brilhante!',noPair:'Não há planetas do mesmo nível para combinar.',nextUnlocked:'Próxima fase desbloqueada!',allClear:'TODAS AS FASES CONCLUÍDAS!',useSkin:'Usar este visual',unlock:'🎬 Assistir anúncio para desbloquear',eventUnlock:'Complete as 15 fases do evento para desbloquear'},
+ ko:{adUnavailable:'광고는 CrazyGames 버전에서 이용할 수 있습니다.',tag:'밀어내기와 끌어당기기 파동으로 행성을 이끄세요',intro:'100개 스테이지 · 4가지 비주얼 테마',skin:'🎨 스킨 변경',event:'🌸 기간 한정 이벤트!',hint:'💡 힌트 (광고)',push:'탭: 밀어내기',pull:'길게 누르기: 끌어당기기',eventTitle:'시즌 이벤트',eventCount:'기간 한정 · 15개 스테이지',eventDesc:'이벤트 스테이지 15개를 모두 클리어하고 한정 스킨을 획득하세요!',spring:'봄',summer:'여름',autumn:'가을',winter:'겨울',playEvent:'이벤트 플레이',back:'뒤로',editor:'스테이지 편집기',editorDesc:'보드를 탭해 선택한 오브젝트를 배치하거나 삭제하세요',planet:'행성',wall:'반사 벽',portal:'포털',well:'중력 우물',erase:'삭제',test:'▶ 배치 테스트',copy:'JSON 복사',skinTitle:'스킨 선택',skinDesc:'광고를 보고 테마를 영구 해제하세요',ad:'🎬 광고 재생 중...',preparing:'보상을 준비하고 있습니다',select:'스테이지 선택',title:'타이틀',clear:'스테이지 클리어!!',praise:'훌륭한 중력 조작!',next:'다음 스테이지',out:'이동 횟수 초과',fail:'이동 횟수가 부족합니다. 다시 도전하세요.',revive:'🎬 광고를 보고 이동 횟수 +2로 부활!',retry:'스테이지 재시도',moves:'이동 횟수',progress:'진행 상황',unlocked:'해제됨',score:'코스믹 점수',moving:'이동 중...',continue:'계속하기! 이동 횟수 +2',hintText:'힌트: 빛나는 링의 중앙을 길게 누르세요!',noPair:'합칠 수 있는 같은 레벨의 행성이 없습니다.',nextUnlocked:'다음 스테이지가 해제되었습니다!',allClear:'모든 스테이지 완료!',useSkin:'이 스킨 사용',unlock:'🎬 광고를 보고 해제',eventUnlock:'이벤트 15개 스테이지를 클리어해 해제'},
+ zh:{adUnavailable:'广告可在 CrazyGames 版本中使用。',tag:'用排斥波和吸引波引导行星',intro:'100个关卡 · 4种视觉主题',skin:'🎨 更换皮肤',event:'🌸 限时活动！',hint:'💡 提示（广告）',push:'轻点：推开',pull:'长按：吸引',eventTitle:'季节活动',eventCount:'限时活动 · 15个关卡',eventDesc:'通关全部15个活动关卡，获得限定皮肤！',spring:'春季',summer:'夏季',autumn:'秋季',winter:'冬季',playEvent:'参加活动',back:'返回',editor:'关卡编辑器',editorDesc:'点击棋盘放置或删除当前选中的物体',planet:'行星',wall:'反射墙',portal:'传送门',well:'引力井',erase:'删除',test:'▶ 测试当前布局',copy:'复制 JSON',skinTitle:'选择皮肤',skinDesc:'观看广告即可永久解锁主题',ad:'🎬 广告播放中...',preparing:'正在准备奖励',select:'选择关卡',title:'标题',clear:'关卡完成！',praise:'引力控制得非常出色！',next:'下一关',out:'步数用尽',fail:'步数用完了！请重新挑战本关。',revive:'🎬 观看广告，增加2步并继续！',retry:'重试本关',moves:'步数',progress:'进度',unlocked:'已解锁',score:'宇宙分数',moving:'移动中...',continue:'继续！+2步',hintText:'提示：长按发光圆环的中心！',noPair:'没有可以合并的同级行星。',nextUnlocked:'下一关已解锁！',allClear:'全部关卡完成！',useSkin:'使用此皮肤',unlock:'🎬 观看广告解锁',eventUnlock:'通关全部15个活动关卡即可解锁'}
 
 };
 function T(k){return L[gameLang][k]||L.en[k]||k}
-function setGameLanguage(lang){gameLang=['en','ja','es','pt','ko','zh'].includes(lang)?lang:'en';localStorage.setItem('cosmicRippleLanguage',gameLang);document.documentElement.lang=gameLang;const ja=gameLang==='ja';
+function setGameLanguage(lang){gameLang=['en','ja','es','pt','ko','zh'].includes(lang)?lang:'en';safeStorageSet('cosmicRippleLanguage',gameLang);document.documentElement.lang=gameLang;const ja=gameLang==='ja';
  $('titlePanel').querySelector('p').innerHTML='MASTER THE GRAVITY<br><span style="color:#7deaff">'+(ja?'押し出す波':'Push waves')+'</span> '+(ja?'と':'and')+' <span style="color:#ffad65">'+(ja?'引き寄せる波':'pull waves')+'</span> '+(ja?'で惑星を導こう':'to guide planets')+'<br>'+T('intro');
  $('skinBtn').textContent=T('skin');$('eventBanner').textContent=T('event');$('guide').innerHTML='<span class="key"><i class="dot blue"></i>'+T('push')+'</span><span class="key"><i class="dot orange"></i>'+T('pull')+'</span>';
  $('eventPanel').querySelector('h1').textContent=T('eventTitle');$('eventStatus').textContent=T('eventCount');$('eventDescription').textContent=T('eventDesc');document.querySelectorAll('.seasonPick').forEach(b=>b.textContent=T(b.dataset.season));$('eventPlay').textContent=T('playEvent');$('eventBack').textContent=T('back');
@@ -263,16 +331,8 @@ function eventStage(n){
  return d;
 }
 function currentStageData(){if(testingEditor)return editorStage;if(eventMode)return eventStage(eventIndex-1);const local=data(stageNo);const remote=remoteConfig.stages?.[String(stageNo)];/* Ignore malformed remote entries: every playable stage must contain at least two valid planets. */if(remote&&Array.isArray(remote.layout)&&remote.layout.length>=2&&remote.layout.every(v=>Array.isArray(v)&&v.length>=3&&Number.isFinite(Number(v[0]))&&Number.isFinite(Number(v[1]))&&Number.isFinite(Number(v[2]))))return remote;return local}
-async function loadRemoteConfig(){
- try{
-  const res=await fetch(REMOTE_CONFIG_URL,{cache:'no-store'});
-  if(!res.ok)throw new Error('HTTP '+res.status);
-  const cfg=await res.json();
-  if(cfg&&typeof cfg==='object'){
-   if(cfg.stages&&typeof cfg.stages==='object')remoteConfig.stages=cfg.stages;
-   if(cfg.event&&typeof cfg.event==='object')remoteConfig.event=cfg.event;
-  }
- }catch(err){console.info('Remote config unavailable; using built-in defaults',err)}
+function loadRemoteConfig(){
+ // Keep the built-in 100-stage campaign and seasonal event available offline.
  remoteReady=true;renderEventPanel();renderStageGrid();
 }
 function renderEventPanel(){
@@ -286,12 +346,12 @@ function setSeason(season){if(!seasonMeta[season])return;eventSeason=season;rend
 function drawEventBackdrop(){
  // Seasonal accents are rendered by the game canvas in draw().
 }
-function openEvent(){renderEventPanel();setOverlay('event')}
+function openEvent(){reportGameplay(false);setMusicPlacement(false);renderEventPanel();setOverlay('event')}
 function launchEvent(){eventMode=true;eventIndex=1;testingEditor=false;startStage()}
 function finishEvent(){
  if(eventMode&&eventIndex>=15){eventMode=false;eventCompleted=true;const key='eventSkin_'+eventSeason;if(!saved.skins.includes(key))saved.skins.push(key);saved.skin=key;persist();applySkin();$('clearText').textContent='All 15 event stages cleared! Exclusive skin unlocked!';$('clearNext').textContent='Exclusive skin: '+T(eventSeason); $('nextBtn').textContent='Event Screen';$('nextBtn').onclick=()=>{eventMode=false;showTitle()};}
 }
-function editorOpen(){testingEditor=false;renderEditor();setOverlay('editor')}
+function editorOpen(){reportGameplay(false);setMusicPlacement(false);testingEditor=false;renderEditor();setOverlay('editor')}
 function renderEditor(){
  const c=$('editorCanvas'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.fillStyle='#070d27';g.fillRect(0,0,c.width,c.height);
  g.strokeStyle='#26385f';for(let x=0;x<c.width;x+=30){g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.stroke()}for(let y=0;y<c.height;y+=30){g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke()}
@@ -319,6 +379,7 @@ function exportEditorJSON(){
 async function copyEditorJSON(){const str=exportEditorJSON();try{await navigator.clipboard.writeText(str);$('editorStatus').textContent='JSONをクリップボードにコピーしました'}catch(e){const ta=document.createElement('textarea');ta.value=str;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('editorStatus').textContent='JSONをコピーしました'}}
 function testEditorStage(){exportEditorJSON();testingEditor=true;eventMode=false;stageNo=999;editorReturn=true;startStage()}
 
+window.__cosmicDiagMark?.('reached main button registration');
 $('playBtn').onclick=()=>{startBgm();showSelect()}; $('langBtn').onclick=()=>{const langs=['en','ja','es','pt','ko','zh'];setGameLanguage(langs[(langs.indexOf(gameLang)+1)%langs.length]);};
  $('eventBanner').onclick=openEvent;$('eventBack').onclick=showTitle;$('eventPlay').onclick=launchEvent;
  document.querySelectorAll('.seasonPick').forEach(b=>b.onclick=()=>setSeason(b.dataset.season));
@@ -326,6 +387,9 @@ $('playBtn').onclick=()=>{startBgm();showSelect()}; $('langBtn').onclick=()=>{co
  $('editorCanvas').addEventListener('pointerdown',editorPlace);$('editorTest').onclick=testEditorStage;$('editorCopy').onclick=copyEditorJSON;$('editorBack').onclick=showTitle;
  let logoTaps=0,logoTimer=null;$('titlePanel').querySelector('h1').addEventListener('click',()=>{logoTaps++;clearTimeout(logoTimer);logoTimer=setTimeout(()=>logoTaps=0,1300);if(logoTaps>=5){logoTaps=0;editorOpen()}});
  $('skinBtn').onclick=openSkins;$('skinBack').onclick=showTitle;$('reviveBtn').onclick=useRevive;$('hintBtn').onclick=requestHint;$('backTitle').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();showTitle()});$('backTitle').addEventListener('pointerup',e=>{e.preventDefault();e.stopPropagation();showTitle()});$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()};$('againBtn').onclick=startStage;$('selectAfter').onclick=showSelect;$('selectFail').onclick=showSelect;$('retry').onclick=()=>{if(running)startStage()};$('retry').addEventListener('pointerdown',e=>e.stopPropagation());
-initStars();applySkin();showTitle();setGameLanguage(gameLang);loadRemoteConfig();requestAnimationFrame(frame);
+window.__cosmicDiagMark?.('all button handlers registered');
+initStars();applySkin();showTitle();setGameLanguage(gameLang);loadRemoteConfig();
+window.__cosmicDiagMark?.('initialization completed; animation requested');
+requestAnimationFrame(frame);
 })();
 </script></body></html>
