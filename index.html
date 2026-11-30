@@ -39,7 +39,7 @@ html[data-skin="japan"] .panel{background:linear-gradient(145deg,#292016f5,#0c09
 html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
 
 #musicToggle{position:absolute;z-index:12;top:max(88px,calc(env(safe-area-inset-top) + 78px));right:10px;border:1px solid #8eeaff99;border-radius:999px;padding:8px 11px;background:#101b39e8;color:#e8faff;font-size:11px;font-weight:900;box-shadow:0 0 16px #63dfff33}
-#musicToggle.in-game{top:142px;left:10px;right:auto}#musicToggle.in-select{top:max(12px,calc(env(safe-area-inset-top) + 12px));left:auto;right:12px}#musicToggle:active{transform:scale(.96)}
+#musicToggle.in-game{top:142px;left:10px;right:auto}#musicToggle:active{transform:scale(.96)}
 </style>
 <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
@@ -63,26 +63,11 @@ html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
  <div class="panel" id="failPanel"><h1>OUT OF<br>MOVES</h1><p>Out of moves! Try this stage again.</p><div class="score" id="failScore">0</div><button class="play" id="reviveBtn">🎬 Watch an ad to revive with +2 moves!</button><br><button class="secondary" id="againBtn">RETRY STAGE</button><br><button class="secondary" id="selectFail">STAGE SELECT</button></div>
 </div></div>
 
-<!-- DIAGNOSTIC ONLY: visible runtime checkpoints. FIX5 adds clear-screen and BGM placement checkpoints. -->
-<div id="cosmicDiag" style="position:fixed;z-index:9999;left:5px;right:5px;bottom:5px;max-height:28vh;overflow:auto;padding:7px 9px;border:1px solid #8eeaff;background:rgba(0,0,0,.88);color:#bff7ff;font:10px/1.45 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none">DIAG: starting…</div>
-<script>
-(()=>{
- const box=document.getElementById('cosmicDiag');
- const lines=[];
- const paint=()=>{if(box)box.textContent='COSMIC RIPPLE DIAGNOSTICS\n'+lines.slice(-9).join('\n')};
- window.__cosmicDiagMark=(label)=>{lines.push('✓ '+label);paint()};
- window.addEventListener('error',e=>{lines.push('✖ ERROR: '+(e.message||'unknown')+' @ '+(e.filename||'')+':'+(e.lineno||'?')+':'+(e.colno||'?'));paint()});
- window.addEventListener('unhandledrejection',e=>{let r=e.reason;lines.push('✖ PROMISE: '+(r&&r.message?r.message:String(r)));paint()});
- window.addEventListener('click',e=>{let b=e.target&&e.target.closest?e.target.closest('button'):null;if(b) {lines.push('• CLICK: '+(b.id||b.textContent.trim().slice(0,24)));paint()}},true);
- window.addEventListener('pointerdown',e=>{let b=e.target&&e.target.closest?e.target.closest('button'):null;if(b){lines.push('• POINTER: '+(b.id||b.textContent.trim().slice(0,24)));paint()}},true);
- window.__cosmicDiagState={frames:0,draws:0,updates:0,last:'waiting'};
- window.__cosmicDiagMark('diagnostic monitor ready');
-})();
-</script>
+
 <script>
 (()=>{
 'use strict';
-window.__cosmicDiagMark?.("main script entered");
+
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=450,H=800,TAU=Math.PI*2,$=id=>document.getElementById(id);
 // Safely access storage: file:// and restricted browser contexts may throw SecurityError.
 function safeStorageGet(key,fallback=null){try{const value=localStorage.getItem(key);return value===null?fallback:value}catch(e){return fallback}}
@@ -90,7 +75,7 @@ function safeStorageSet(key,value){try{localStorage.setItem(key,value);return tr
 // SDK calls are enabled only on CrazyGames and local development hosts.
 const sdkEnvironmentEnabled=(()=>{const host=location.hostname.toLowerCase();return host==='localhost'||host==='127.0.0.1'||host==='::1'||host==='[::1]'||host==='crazygames.com'||host.endsWith('.crazygames.com')})();
 const crazySdkReady=(async()=>{if(!sdkEnvironmentEnabled)return false;try{if(window.CrazyGames?.SDK){await window.CrazyGames.SDK.init();return true}}catch(e){console.info('CrazyGames SDK unavailable',e)}return false})();
-window.__cosmicDiagMark?.('SDK environment check passed');
+
 cv.width=W;cv.height=H;
 const bgm=$('bgm'),musicToggle=$('musicToggle');
 let musicEnabled=safeStorageGet('cosmicRippleMusic')!=='off';
@@ -100,14 +85,14 @@ function audioIsMuted(){return portalMuted||adMuted;}
 function updateMusicButton(){musicToggle.textContent=musicEnabled?'♫ BGM ON':'♫ BGM OFF';musicToggle.setAttribute('aria-pressed',String(musicEnabled));}
 function syncAudio(){if(audioIsMuted()||!musicEnabled){bgm.pause();if(audio&&audio.state==='running')audio.suspend().catch(()=>{});}else{startBgm();if(audio&&audio.state==='suspended')audio.resume().catch(()=>{});}}
 function startBgm(){if(!musicEnabled||audioIsMuted())return;const p=bgm.play();if(p&&p.catch)p.catch(()=>{});}
-function setMusicPlacement(mode){musicToggle.classList.toggle('in-game',mode===true);musicToggle.classList.toggle('in-select',mode==='select');}
+function setMusicPlacement(inGame){musicToggle.classList.toggle('in-game',!!inGame);}
 function sdkGame(){return window.CrazyGames?.SDK?.game||null;}
 function reportGameplay(active){if(!sdkEnvironmentEnabled||gameplayReported===active)return;gameplayReported=active;Promise.resolve(crazySdkReady).then(ready=>{const game=sdkGame();if(!ready||!game)return;try{if(active)game.gameplayStart();else game.gameplayStop();}catch(e){console.info('CrazyGames gameplay event unavailable',e);}});}
 function applyPortalSettings(settings){portalMuted=!!settings?.muteAudio;syncAudio();}
 function bindCrazyGamesSettings(){Promise.resolve(crazySdkReady).then(ready=>{if(!ready)return;const game=sdkGame();if(!game)return;try{applyPortalSettings(game.settings||{});if(typeof game.addSettingsChangeListener==='function')game.addSettingsChangeListener(applyPortalSettings);}catch(e){console.info('CrazyGames settings listener unavailable',e);}});}
 musicToggle.addEventListener('click',()=>{musicEnabled=!musicEnabled;safeStorageSet('cosmicRippleMusic',musicEnabled?'on':'off');syncAudio();updateMusicButton();});
 updateMusicButton();setMusicPlacement(false);bindCrazyGamesSettings();
-window.__cosmicDiagMark?.('BGM setup and BGM button handler registered');
+
 const SAVE_KEY='cosmicRippleProgress_v4';
 let saved={unlocked:1,stars:{},skins:['cosmic'],skin:'cosmic',revives:{}};
 try{const raw=JSON.parse(safeStorageGet(SAVE_KEY,'null'));if(raw&&typeof raw==='object'){saved.unlocked=Math.max(1,Math.min(100,Number(raw.unlocked)||1));saved.stars=raw.stars&&typeof raw.stars==='object'?raw.stars:{};saved.skins=Array.isArray(raw.skins)?raw.skins:['cosmic'];if(!saved.skins.includes('cosmic'))saved.skins.unshift('cosmic');saved.skin=['cosmic','neon','sweets','japan','eventSkin_spring','eventSkin_summer','eventSkin_autumn','eventSkin_winter'].includes(raw.skin)?raw.skin:'cosmic';saved.revives=raw.revives&&typeof raw.revives==='object'?raw.revives:{}}}catch(e){}
@@ -167,15 +152,15 @@ let starsEarned=0;
 function updateHUD(){$('stage').textContent=eventMode?({en:'EVENT',ja:'イベント',es:'EVENTO',pt:'EVENTO',ko:'이벤트',zh:'活动'}[gameLang])+' '+eventIndex+'/15':testingEditor?({en:'EDITOR TEST',ja:'エディターテスト',es:'PRUEBA DEL EDITOR',pt:'TESTE DO EDITOR',ko:'편집기 테스트',zh:'编辑器测试'}[gameLang]):({en:'STAGE',ja:'ステージ',es:'NIVEL',pt:'FASE',ko:'스테이지',zh:'关卡'}[gameLang])+' '+stageNo;$('goal').textContent=goalEN(currentStageData().goal,stageNo);$('moves').innerHTML=moves+'<small>'+T('moves')+'</small>';$('score').textContent=T('score')+'　'+score.toLocaleString()}
 function setOverlay(mode){$('overlay').className='active '+mode}
 function showTitle(){reportGameplay(false);setMusicPlacement(false);testingEditor=false;eventMode=false;running=false;pointer=null;preview=null;$('gameHud').style.display='none';const ov=$('overlay');ov.className='active';for(const id of ['titlePanel','selectPanel','game','clearPanel','failPanel','skinPanel','adPanel','eventPanel','editorPanel'])$(id).style.display='';$('titlePanel').style.display='block';$('selectPanel').style.display='none';$('clearPanel').style.display='none';$('failPanel').style.display='none';$('skinPanel').style.display='none';$('adPanel').style.display='none';$('eventPanel').style.display='none';$('editorPanel').style.display='none';}
-function showSelect(){reportGameplay(false);setMusicPlacement('select');testingEditor=false;eventMode=false;running=false;$('gameHud').style.display='none';$('clearPanel').style.display='none';$('failPanel').style.display='none';renderStageGrid();$('titlePanel').style.display='none';$('selectPanel').style.display='block';setOverlay('select');window.__cosmicDiagMark?.('showSelect displayed; BGM placement=select')}
+function showSelect(){reportGameplay(false);setMusicPlacement(false);testingEditor=false;eventMode=false;running=false;$('gameHud').style.display='none';renderStageGrid();setOverlay('select')}
 function renderStageGrid(){let grid=$('stageGrid');grid.innerHTML='';let cleared=Object.keys(saved.stars).filter(k=>Number(saved.stars[k])>0).length;const maxStage=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite));$('progressText').textContent=`${T('progress')}　${cleared} / ${maxStage}　　${T('unlocked')} STAGE ${saved.unlocked}`;for(let n=1;n<=maxStage;n++){let isRemote=!!remoteConfig.stages?.[String(n)];let locked=n>saved.unlocked&&!isRemote;let btn=document.createElement('button');btn.className='stageBtn'+(locked?' locked':'')+(saved.stars[n]?' done':'');btn.innerHTML=`<span>${n}</span><small>${saved.stars[n]?'★'.repeat(Number(saved.stars[n])):(isRemote?'NEW':'　')}</small>`;btn.disabled=locked;btn.addEventListener('click',()=>{stageNo=n;score=0;startStage()});grid.appendChild(btn)}}
-function startStage(){$('clearPanel').style.display='none';$('failPanel').style.display='none';let d=currentStageData();bodies=d.layout.map(([lv,x,y])=>makeBody(lv,x,y));waves=[];particles=[];holes=[];walls=(d.walls||[]).map(w=>({...w}));portals=(d.portals||[]).map(p=>({...p,spin:0}));wells=(d.wells||[]).map(w=>({...w}));moves=initialMoves=d.moves;lock=0;stageBlackholes=0;ended=false;running=true;pointer=null;preview=null;clock=0;shake=0;$('gameHud').style.display='block';$('status').textContent='';$('overlay').className='game';setMusicPlacement(true);reportGameplay(true);updateHUD();last=performance.now()}
+function startStage(){let d=currentStageData();bodies=d.layout.map(([lv,x,y])=>makeBody(lv,x,y));waves=[];particles=[];holes=[];walls=(d.walls||[]).map(w=>({...w}));portals=(d.portals||[]).map(p=>({...p,spin:0}));wells=(d.wells||[]).map(w=>({...w}));moves=initialMoves=d.moves;lock=0;stageBlackholes=0;ended=false;running=true;pointer=null;preview=null;clock=0;shake=0;$('gameHud').style.display='block';$('status').textContent='';$('overlay').className='game';setMusicPlacement(true);reportGameplay(true);updateHUD();last=performance.now()}
 function emitWave(x,y,pull){if(!running||lock>0||moves<=0)return;moves--;const max=pull?155:190;waves.push({x,y,r:pull?max:4,max,life:.72,pull});for(const b of bodies){let dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy)||1;if(d>max)continue;let fall=1-d/max;let force=(pull?-1:1)*(pull?4.6:5.1)*fall;b.vx+=dx/d*force;b.vy+=dy/d*force}burst(x,y,pull?'#ff9b43':'#62eaff',18,2.8);sound(pull?155:310,.2,pull?'triangle':'sine',.05);lock=2;$('status').textContent=T('moving');updateHUD()}
 function makeHole(x,y){stageBlackholes++;holes.push({x,y,t:0,r:18});sound(75,.7,'sawtooth',.07);burst(x,y,'#b88aff',40,4.5)}
 function merge(a,b){if(!a.alive||!b.alive)return;let x=(a.x+b.x)/2,y=(a.y+b.y)/2;a.alive=b.alive=false;score+=100*a.level;burst(x,y,planetColors[Math.min(4,a.level+1)],24,3.4);sound(360+a.level*145,.2,'sine',.05);if(a.level===4&&b.level===4)makeHole(x,y);else bodies.push(makeBody(Math.min(4,a.level+1),x,y,(a.vx+b.vx)*.18,(a.vy+b.vy)*.18))}
 function objectiveMet(){let d=currentStageData();if(d.kind==='blackhole')return stageBlackholes>=1;return bodies.length===1&&bodies[0].level>=d.lv}
-function clearStage(){if(ended)return;ended=true;running=false;reportGameplay(false);let used=initialMoves-moves;starsEarned=used<=currentStageData().par?3:used<=currentStageData().par+1?2:1;if(!eventMode&&!testingEditor)saveStars(stageNo);$('starRank').textContent='★'.repeat(starsEarned)+'☆'.repeat(3-starsEarned);$('clearText').textContent=gameLang==='ja'?`${used}手でクリア！ 残り${moves}手`:`Cleared in ${used} moves! ${moves} moves remaining.`;$('clearScore').textContent=score.toLocaleString();$('clearNext').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('nextUnlocked'):T('allClear');$('nextBtn').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('next'):T('select');$('failPanel').style.display='none';$('titlePanel').style.display='none';$('selectPanel').style.display='none';$('skinPanel').style.display='none';$('adPanel').style.display='none';$('eventPanel').style.display='none';$('editorPanel').style.display='none';setMusicPlacement(false);$('clearPanel').style.display='block';setOverlay('clear');window.__cosmicDiagMark?.('CLEAR PANEL shown; stage='+stageNo+' score='+score+' stars='+starsEarned+' display='+$('clearPanel').style.display);if(testingEditor){$('clearNext').textContent='Return to the editor to export JSON.';$('nextBtn').textContent='Back to Editor';$('nextBtn').onclick=()=>{testingEditor=false;editorOpen()}}else if(eventMode){$('clearNext').textContent=`Event ${eventIndex}/15 cleared!`;$('nextBtn').textContent=eventIndex<15?'Next Event Stage':'Claim Exclusive Skin';$('nextBtn').onclick=()=>{if(eventIndex<15){eventIndex++;startStage()}else finishEvent()}}else{$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()}}for(let i=0;i<95;i++)burst(rng(35,415),rng(170,670),['#fff','#75eaff','#c29aff','#ffcf78'][i%4],1,rng(1,4));fanfare()}
-function failStage(){if(ended)return;ended=true;running=false;reportGameplay(false);$('reviveBtn').style.display=saved.revives[String(stageNo)]?'none':'inline-block';$('failScore').textContent=score.toLocaleString();$('status').textContent='';$('clearPanel').style.display='none';$('failPanel').style.display='block';setOverlay('fail');sound(110,.6,'triangle',.06)}
+function clearStage(){if(ended)return;ended=true;running=false;reportGameplay(false);let used=initialMoves-moves;starsEarned=used<=currentStageData().par?3:used<=currentStageData().par+1?2:1;if(!eventMode&&!testingEditor)saveStars(stageNo);$('starRank').textContent='★'.repeat(starsEarned)+'☆'.repeat(3-starsEarned);$('clearText').textContent=gameLang==='ja'?`${used}手でクリア！ 残り${moves}手`:`Cleared in ${used} moves! ${moves} moves remaining.`;$('clearScore').textContent=score.toLocaleString();$('clearNext').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('nextUnlocked'):T('allClear');$('nextBtn').textContent=stageNo<Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))?T('next'):T('select');setOverlay('clear');if(testingEditor){$('clearNext').textContent='Return to the editor to export JSON.';$('nextBtn').textContent='Back to Editor';$('nextBtn').onclick=()=>{testingEditor=false;editorOpen()}}else if(eventMode){$('clearNext').textContent=`Event ${eventIndex}/15 cleared!`;$('nextBtn').textContent=eventIndex<15?'Next Event Stage':'Claim Exclusive Skin';$('nextBtn').onclick=()=>{if(eventIndex<15){eventIndex++;startStage()}else finishEvent()}}else{$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()}}for(let i=0;i<95;i++)burst(rng(35,415),rng(170,670),['#fff','#75eaff','#c29aff','#ffcf78'][i%4],1,rng(1,4));fanfare()}
+function failStage(){if(ended)return;ended=true;running=false;reportGameplay(false);$('reviveBtn').style.display=saved.revives[String(stageNo)]?'none':'inline-block';$('failScore').textContent=score.toLocaleString();$('status').textContent='';setOverlay('fail');sound(110,.6,'triangle',.06)}
 
 let adTimer=null,adBusy=false,adRequestPending=false,adWatchdog=null,hintUntil=0,hintData=null;
 async function showRewardAd(onRewardEarned){
@@ -284,7 +269,7 @@ function draw(){ctx.save();if(shake>.5)ctx.translate(rng(-shake,shake),rng(-shak
  if(hintData&&performance.now()<hintUntil){ctx.save();ctx.strokeStyle='#fff18a';ctx.shadowColor='#fff18a';ctx.shadowBlur=22;ctx.lineWidth=4;ctx.setLineDash([9,6]);ctx.beginPath();ctx.arc(hintData.x,hintData.y,54+Math.sin(clock*8)*7,0,TAU);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(hintData.a.x,hintData.a.y);ctx.lineTo(hintData.x,hintData.y);ctx.lineTo(hintData.b.x,hintData.b.y);ctx.stroke();ctx.restore()}else if(hintData){hintData=null}
  if(eventMode){ctx.save();ctx.globalAlpha=.28;ctx.font='26px serif';const deco=seasonMeta[eventSeason].decor.split(' ');for(let i=0;i<14;i++){ctx.fillText(deco[i%deco.length],(i*83+Math.floor(clock*8))%W,150+(i*67)%590)}ctx.restore()}
  for(const b of bodies)drawBody(b);for(const p of particles){ctx.globalAlpha=Math.max(0,p.life/.95);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill()}ctx.globalAlpha=1;let shade=ctx.createLinearGradient(0,0,0,165);shade.addColorStop(0,'#02040ddd');shade.addColorStop(1,'#02040d00');ctx.fillStyle=shade;ctx.fillRect(0,0,W,165);ctx.restore()}
-function frame(t){const d=window.__cosmicDiagState;d.frames++;let dt=Math.min(.032,(t-last)/1000||.016);last=t;try{if(adBusy){clock+=dt}else if(running||particles.length){update(dt);d.updates++}else{clock+=dt}draw();d.draws++;d.last='draw OK';}catch(err){d.last='ERROR '+(err&&err.message?err.message:String(err));window.__cosmicDiagMark(d.last+' @ frame '+d.frames);}try{ctx.save();ctx.fillStyle='#ff00ff';ctx.fillRect(5,5,12,12);ctx.restore();}catch(err){d.last='CANVAS ERROR '+(err&&err.message?err.message:String(err));window.__cosmicDiagMark(d.last);}if(d.frames%30===0){const r=cv.getBoundingClientRect();window.__cosmicDiagMark('frames '+d.frames+' | draws '+d.draws+' | updates '+d.updates+' | canvas '+cv.width+'x'+cv.height+' | display '+Math.round(r.width)+'x'+Math.round(r.height)+' | '+d.last);}requestAnimationFrame(frame)}
+function frame(t){let dt=Math.min(.032,(t-last)/1000||.016);last=t;try{if(adBusy){clock+=dt}else if(running||particles.length){update(dt)}else{clock+=dt}draw()}catch(err){console.error('COSMIC RIPPLE frame error:',err)}requestAnimationFrame(frame)}
 function coords(e){let r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
 cv.addEventListener('pointerdown',e=>{if(!running||lock>0||moves<=0)return;let p=coords(e);if(p.y<155||p.y>730)return;pointer=p;preview=p;pressAt=performance.now();cv.setPointerCapture(e.pointerId);e.preventDefault()});
 cv.addEventListener('pointermove',e=>{if(pointer){preview=coords(e);e.preventDefault()}});
@@ -379,17 +364,16 @@ function exportEditorJSON(){
 async function copyEditorJSON(){const str=exportEditorJSON();try{await navigator.clipboard.writeText(str);$('editorStatus').textContent='JSONをクリップボードにコピーしました'}catch(e){const ta=document.createElement('textarea');ta.value=str;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('editorStatus').textContent='JSONをコピーしました'}}
 function testEditorStage(){exportEditorJSON();testingEditor=true;eventMode=false;stageNo=999;editorReturn=true;startStage()}
 
-window.__cosmicDiagMark?.('reached main button registration');
-$('playBtn').onclick=()=>{window.__cosmicDiagMark?.('PLAY handler entered');try{startBgm();window.__cosmicDiagMark?.('startBgm completed');showSelect();window.__cosmicDiagMark?.('showSelect completed; overlay='+$('overlay').className+' selectPanel='+$('selectPanel').style.display)}catch(err){window.__cosmicDiagMark?.('PLAY ERROR: '+(err&&err.stack?err.stack:err));}}; $('langBtn').onclick=()=>{const langs=['en','ja','es','pt','ko','zh'];setGameLanguage(langs[(langs.indexOf(gameLang)+1)%langs.length]);};
+
+$('playBtn').onclick=()=>{startBgm();showSelect()}; $('langBtn').onclick=()=>{const langs=['en','ja','es','pt','ko','zh'];setGameLanguage(langs[(langs.indexOf(gameLang)+1)%langs.length]);};
  $('eventBanner').onclick=openEvent;$('eventBack').onclick=showTitle;$('eventPlay').onclick=launchEvent;
  document.querySelectorAll('.seasonPick').forEach(b=>b.onclick=()=>setSeason(b.dataset.season));
  document.querySelectorAll('#editorTools button').forEach(b=>b.onclick=()=>{editorTool=b.dataset.tool;renderEditor()});
  $('editorCanvas').addEventListener('pointerdown',editorPlace);$('editorTest').onclick=testEditorStage;$('editorCopy').onclick=copyEditorJSON;$('editorBack').onclick=showTitle;
  let logoTaps=0,logoTimer=null;$('titlePanel').querySelector('h1').addEventListener('click',()=>{logoTaps++;clearTimeout(logoTimer);logoTimer=setTimeout(()=>logoTaps=0,1300);if(logoTaps>=5){logoTaps=0;editorOpen()}});
  $('skinBtn').onclick=openSkins;$('skinBack').onclick=showTitle;$('reviveBtn').onclick=useRevive;$('hintBtn').onclick=requestHint;$('backTitle').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();showTitle()});$('backTitle').addEventListener('pointerup',e=>{e.preventDefault();e.stopPropagation();showTitle()});$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()};$('againBtn').onclick=startStage;$('selectAfter').onclick=showSelect;$('selectFail').onclick=showSelect;$('retry').onclick=()=>{if(running)startStage()};$('retry').addEventListener('pointerdown',e=>e.stopPropagation());
-window.__cosmicDiagMark?.('all button handlers registered');
+
 initStars();applySkin();showTitle();setGameLanguage(gameLang);loadRemoteConfig();
-window.__cosmicDiagMark?.('initialization completed; animation requested');
 requestAnimationFrame(frame);
 })();
 </script></body></html>
