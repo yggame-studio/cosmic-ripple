@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#050817">
-<title>COSMIC RIPPLE - PC FIX9 CLEAR PANEL</title>
+<title>COSMIC RIPPLE</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030611;color:#fff;font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;touch-action:none}
 body{display:grid;place-items:center}#game{position:relative;width:min(100vw,56.25vh);height:min(100dvh,177.78vw);overflow:hidden;background:#050817;isolation:isolate}
@@ -66,26 +66,9 @@ html[data-skin="japan"] .panel h1{color:#f3d98b;text-shadow:0 0 16px #b8892d}
  <div class="panel" id="failPanel"><h1>OUT OF<br>MOVES</h1><p>Out of moves! Try this stage again.</p><div class="score" id="failScore">0</div><button class="play" id="reviveBtn">🎬 Watch an ad to revive with +2 moves!</button><br><button class="secondary" id="againBtn">RETRY STAGE</button><br><button class="secondary" id="selectFail">STAGE SELECT</button></div>
 </div></div>
 
-<!-- DIAGNOSTIC ONLY: visible runtime checkpoints; does not alter game logic. -->
-<div id="cosmicDiag" style="position:fixed;z-index:9999;left:5px;right:5px;bottom:5px;max-height:28vh;overflow:auto;padding:7px 9px;border:1px solid #8eeaff;background:rgba(0,0,0,.88);color:#bff7ff;font:10px/1.45 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none">DIAG: PC FIX9 starting…</div>
-<script>
-(()=>{
- const box=document.getElementById('cosmicDiag');
- const lines=[];
- const paint=()=>{if(box)box.textContent='COSMIC RIPPLE DIAGNOSTICS\n'+lines.slice(-9).join('\n')};
- window.__cosmicDiagMark=(label)=>{lines.push('✓ '+label);paint()};
- window.addEventListener('error',e=>{lines.push('✖ ERROR: '+(e.message||'unknown')+' @ '+(e.filename||'')+':'+(e.lineno||'?')+':'+(e.colno||'?'));paint()});
- window.addEventListener('unhandledrejection',e=>{let r=e.reason;lines.push('✖ PROMISE: '+(r&&r.message?r.message:String(r)));paint()});
- window.addEventListener('click',e=>{let b=e.target&&e.target.closest?e.target.closest('button'):null;if(b) {lines.push('• CLICK: '+(b.id||b.textContent.trim().slice(0,24)));paint()}},true);
- window.addEventListener('pointerdown',e=>{let b=e.target&&e.target.closest?e.target.closest('button'):null;if(b){lines.push('• POINTER: '+(b.id||b.textContent.trim().slice(0,24)));paint()}},true);
- window.__cosmicDiagState={frames:0,draws:0,updates:0,last:'waiting'};
- window.__cosmicDiagMark('diagnostic monitor ready');
-})();
-</script>
 <script>
 (()=>{
 'use strict';
-window.__cosmicDiagMark?.("main script entered");
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=450,H=800,TAU=Math.PI*2,$=id=>document.getElementById(id);
 // Safely access storage: file:// and restricted browser contexts may throw SecurityError.
 function safeStorageGet(key,fallback=null){try{const value=localStorage.getItem(key);return value===null?fallback:value}catch(e){return fallback}}
@@ -93,7 +76,6 @@ function safeStorageSet(key,value){try{localStorage.setItem(key,value);return tr
 // SDK calls are enabled only on CrazyGames and local development hosts.
 const sdkEnvironmentEnabled=(()=>{const host=location.hostname.toLowerCase();return host==='localhost'||host==='127.0.0.1'||host==='::1'||host==='[::1]'||host==='crazygames.com'||host.endsWith('.crazygames.com')})();
 const crazySdkReady=(async()=>{if(!sdkEnvironmentEnabled)return false;try{if(window.CrazyGames?.SDK){await window.CrazyGames.SDK.init();return true}}catch(e){console.info('CrazyGames SDK unavailable',e)}return false})();
-window.__cosmicDiagMark?.('SDK environment check passed');
 cv.width=W;cv.height=H;
 const bgm=$('bgm'),musicToggle=$('musicToggle');
 let musicEnabled=safeStorageGet('cosmicRippleMusic')!=='off';
@@ -110,7 +92,6 @@ function applyPortalSettings(settings){portalMuted=!!settings?.muteAudio;syncAud
 function bindCrazyGamesSettings(){Promise.resolve(crazySdkReady).then(ready=>{if(!ready)return;const game=sdkGame();if(!game)return;try{applyPortalSettings(game.settings||{});if(typeof game.addSettingsChangeListener==='function')game.addSettingsChangeListener(applyPortalSettings);}catch(e){console.info('CrazyGames settings listener unavailable',e);}});}
 musicToggle.addEventListener('click',()=>{musicEnabled=!musicEnabled;safeStorageSet('cosmicRippleMusic',musicEnabled?'on':'off');syncAudio();updateMusicButton();});
 updateMusicButton();setMusicPlacement(false);bindCrazyGamesSettings();
-window.__cosmicDiagMark?.('BGM setup and BGM button handler registered');
 const SAVE_KEY='cosmicRippleProgress_v4';
 let saved={unlocked:1,stars:{},skins:['cosmic'],skin:'cosmic',revives:{}};
 try{const raw=JSON.parse(safeStorageGet(SAVE_KEY,'null'));if(raw&&typeof raw==='object'){saved.unlocked=Math.max(1,Math.min(100,Number(raw.unlocked)||1));saved.stars=raw.stars&&typeof raw.stars==='object'?raw.stars:{};saved.skins=Array.isArray(raw.skins)?raw.skins:['cosmic'];if(!saved.skins.includes('cosmic'))saved.skins.unshift('cosmic');saved.skin=['cosmic','neon','sweets','japan','eventSkin_spring','eventSkin_summer','eventSkin_autumn','eventSkin_winter'].includes(raw.skin)?raw.skin:'cosmic';saved.revives=raw.revives&&typeof raw.revives==='object'?raw.revives:{}}}catch(e){}
@@ -287,7 +268,7 @@ function draw(){ctx.save();if(shake>.5)ctx.translate(rng(-shake,shake),rng(-shak
  if(hintData&&performance.now()<hintUntil){ctx.save();ctx.strokeStyle='#fff18a';ctx.shadowColor='#fff18a';ctx.shadowBlur=22;ctx.lineWidth=4;ctx.setLineDash([9,6]);ctx.beginPath();ctx.arc(hintData.x,hintData.y,54+Math.sin(clock*8)*7,0,TAU);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(hintData.a.x,hintData.a.y);ctx.lineTo(hintData.x,hintData.y);ctx.lineTo(hintData.b.x,hintData.b.y);ctx.stroke();ctx.restore()}else if(hintData){hintData=null}
  if(eventMode){ctx.save();ctx.globalAlpha=.28;ctx.font='26px serif';const deco=seasonMeta[eventSeason].decor.split(' ');for(let i=0;i<14;i++){ctx.fillText(deco[i%deco.length],(i*83+Math.floor(clock*8))%W,150+(i*67)%590)}ctx.restore()}
  for(const b of bodies)drawBody(b);for(const p of particles){ctx.globalAlpha=Math.max(0,p.life/.95);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill()}ctx.globalAlpha=1;let shade=ctx.createLinearGradient(0,0,0,165);shade.addColorStop(0,'#02040ddd');shade.addColorStop(1,'#02040d00');ctx.fillStyle=shade;ctx.fillRect(0,0,W,165);ctx.restore()}
-function frame(t){const d=window.__cosmicDiagState;d.frames++;let dt=Math.min(.032,(t-last)/1000||.016);last=t;try{if(adBusy){clock+=dt}else if(running||particles.length){update(dt);d.updates++}else{clock+=dt}draw();d.draws++;d.last='draw OK';}catch(err){d.last='ERROR '+(err&&err.message?err.message:String(err));window.__cosmicDiagMark(d.last+' @ frame '+d.frames);}try{ctx.save();ctx.fillStyle='#ff00ff';ctx.fillRect(5,5,12,12);ctx.restore();}catch(err){d.last='CANVAS ERROR '+(err&&err.message?err.message:String(err));window.__cosmicDiagMark(d.last);}if(d.frames%30===0){const r=cv.getBoundingClientRect();window.__cosmicDiagMark('frames '+d.frames+' | draws '+d.draws+' | updates '+d.updates+' | canvas '+cv.width+'x'+cv.height+' | display '+Math.round(r.width)+'x'+Math.round(r.height)+' | '+d.last);}requestAnimationFrame(frame)}
+function frame(t){let dt=Math.min(.032,(t-last)/1000||.016);last=t;if(adBusy){clock+=dt}else if(running||particles.length){update(dt)}else{clock+=dt}draw();requestAnimationFrame(frame)}
 function coords(e){let r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
 cv.addEventListener('pointerdown',e=>{if(!running||lock>0||moves<=0)return;let p=coords(e);if(p.y<155||p.y>730)return;pointer=p;preview=p;pressAt=performance.now();cv.setPointerCapture(e.pointerId);e.preventDefault()});
 cv.addEventListener('pointermove',e=>{if(pointer){preview=coords(e);e.preventDefault()}});
@@ -382,7 +363,6 @@ function exportEditorJSON(){
 async function copyEditorJSON(){const str=exportEditorJSON();try{await navigator.clipboard.writeText(str);$('editorStatus').textContent='JSONをクリップボードにコピーしました'}catch(e){const ta=document.createElement('textarea');ta.value=str;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('editorStatus').textContent='JSONをコピーしました'}}
 function testEditorStage(){exportEditorJSON();testingEditor=true;eventMode=false;stageNo=999;editorReturn=true;startStage()}
 
-window.__cosmicDiagMark?.('reached main button registration');
 $('homeBack').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();showTitle()},true);
 $('eventBanner').addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();openEvent()},true);
 $('skinBtn').addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();openSkins()},true);
@@ -393,9 +373,8 @@ $('playBtn').onclick=()=>{startBgm();showSelect()}; $('langBtn').onclick=()=>{co
  $('editorCanvas').addEventListener('pointerdown',editorPlace);$('editorTest').onclick=testEditorStage;$('editorCopy').onclick=copyEditorJSON;$('editorBack').onclick=showTitle;
  let logoTaps=0,logoTimer=null;$('titlePanel').querySelector('h1').addEventListener('click',()=>{logoTaps++;clearTimeout(logoTimer);logoTimer=setTimeout(()=>logoTaps=0,1300);if(logoTaps>=5){logoTaps=0;editorOpen()}});
  $('skinBtn').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openSkins()});$('skinBack').onclick=showTitle;$('reviveBtn').onclick=useRevive;$('hintBtn').onclick=requestHint;$('backTitle').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();showTitle()});$('nextBtn').onclick=()=>{if(stageNo>=Math.max(100,...Object.keys(remoteConfig.stages||{}).map(Number).filter(Number.isFinite))){showSelect();return}stageNo++;startStage()};$('againBtn').onclick=startStage;$('selectAfter').onclick=showSelect;$('selectFail').onclick=showSelect;$('retry').onclick=()=>{if(running)startStage()};$('retry').addEventListener('pointerdown',e=>e.stopPropagation());
-window.__cosmicDiagMark?.('all button handlers registered');
 initStars();applySkin();showTitle();setGameLanguage(gameLang);loadRemoteConfig();
-window.__cosmicDiagMark?.('initialization completed; animation requested');
+
 requestAnimationFrame(frame);
 })();
 </script></body></html>
